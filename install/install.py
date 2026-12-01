@@ -22,10 +22,19 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 HOME = Path.home()
-TORCH_INDEX = {"cuda": "https://download.pytorch.org/whl/cu130",
+# Extra package indexes per backend: torch, and (cuda) ONNX Runtime's CUDA 13 builds (PyPI's onnxruntime-gpu is CUDA 12).
+TORCH_INDEX = {"cuda": ["https://download.pytorch.org/whl/cu130",
+                        "https://aiinfra.pkgs.visualstudio.com/PublicPackages/_packaging/onnxruntime-cuda-13/pypi/simple/"],
                # em680's torch 2.15.0+rocm7.14 came from AMD's TheRock builds; a fresh AMD box may need a newer pair
                # (torch + the GGUF HIP wheel rebuilt for it, engines/wangp/kernels-hip/BUILD.md). Untested.
-               "rocm": "https://stable.repo.amd.com/rocm/whl-next/"}
+               "rocm": ["https://stable.repo.amd.com/rocm/whl-next/"]}
+
+
+def index_args(backend):
+    """--extra-index-url for each of the backend's indexes."""
+    return [arg for url in TORCH_INDEX[backend] for arg in ("--extra-index-url", url)]
+# Packages that only exist as source and compile against torch (no build isolation, after the lock's torch is in).
+BUILD_AGAINST_TORCH = {"torch-cluster", "torch-scatter", "torch-sparse"}
 # Existing layouts --reuse looks for, first match wins: (what, candidates). Paths are relative to $HOME.
 REUSE = {
     "wangp": {"upstream": ["Wan2GP"], ".venv": ["Wan2GP/.venv"]},
@@ -121,13 +130,17 @@ class Engine:
         pinned = dest / "requirements.lock"
         lines = [line for line in lock.read_text().splitlines()
                  if line.strip() and not line.startswith("-e") and "file://" not in line]
-        pinned.write_text("\n".join(lines) + "\n")
-        run(["uv", "pip", "install", "-p", dest / "bin" / "python", "-r", pinned, "--extra-index-url", TORCH_INDEX[self.backend],
+        late = [line for line in lines if line.split("==")[0].lower() in BUILD_AGAINST_TORCH]
+        pinned.write_text("\n".join(line for line in lines if line not in late) + "\n")
+        run(["uv", "pip", "install", "-p", dest / "bin" / "python", "-r", pinned, *index_args(self.backend),
              "--index-strategy", "unsafe-best-match", *extra])
+        if late:   # source-only CUDA extensions: compiled against the torch just installed, GPU kernels included
+            self.pip(dest, "setuptools", "wheel", "ninja")
+            self.pip(dest, "--no-build-isolation", *late, env={"FORCE_CUDA": "1"} if self.backend == "cuda" else None)
         return dest
 
-    def pip(self, venv, *args):
-        run(["uv", "pip", "install", "-p", venv / "bin" / "python", *args])
+    def pip(self, venv, *args, env=None):
+        run(["uv", "pip", "install", "-p", venv / "bin" / "python", *args], env=env)
 
 
 # ------------------------------------------------------------------ engines
