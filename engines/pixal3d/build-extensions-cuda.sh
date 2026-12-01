@@ -32,7 +32,8 @@ rm -rf "$B/o-voxel"; cp -r "$ENGINE/trellis2/o-voxel" "$B/o-voxel"
 sed -i '/cumesh.*git+/d' "$B/o-voxel/pyproject.toml"; cpp20 "$B/o-voxel/setup.py"; pipi "$B/o-voxel"
 echo "== natten 0.21.0 (the NAF upsampler needs it)"
 rm -rf "$B/natten"; mkdir -p "$B/natten"
-"$PY" -m pip download --no-deps --no-binary :all: natten==0.21.0 -d "$B/natten" >> "$LOG" 2>&1 || uv pip download natten==0.21.0 --no-binary natten -d "$B/natten" >> "$LOG" 2>&1
+# The source tarball straight from PyPI (pip download would try to build it, which needs torch in isolation).
+curl -fsSL -o "$B/natten/natten-0.21.0.tar.gz" "$("$PY" -c "import json,urllib.request; print(next(u['url'] for u in json.load(urllib.request.urlopen('https://pypi.org/pypi/natten/0.21.0/json'))['urls'] if u['packagetype']=='sdist'))")"
 tar xzf "$B"/natten/natten-0.21.0.tar.gz -C "$B/natten"
 sed -i 's/set(CXX_STD "17")/set(CXX_STD "20")/' "$B/natten/natten-0.21.0/csrc/CMakeLists.txt"
 NATTEN_CUDA_ARCH="$TORCH_CUDA_ARCH_LIST" pipi "$B/natten/natten-0.21.0"
