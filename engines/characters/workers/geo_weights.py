@@ -133,6 +133,8 @@ def compute(V, shape, names, joints, pitch=0.010, tau=0.018, log=print, reach=No
     mix = 1.0 / np.maximum(dist, 1e-4); mix /= mix.sum(1, keepdims=True)
     Wv = np.einsum("vk,vkb->vb", mix.astype(np.float32), Ws[near])
     Wv = smooth_on_model(V, faces, Wv)
+    if joints is not None and faces is not None and RULES["arm_reach"]:
+        Wv = arm_reach(V, faces, Wv, names, joints, float(shape.bounds[1][1] - shape.bounds[0][1]), log)
     if joints is not None:
         if RULES["limb_gate"]:
             Wv = limb_gate(V, Wv, names, joints, log)   # last, so no smoothing blurs an arm back onto a leg
@@ -206,6 +208,8 @@ def _from_heat(V, heat, names, tree, follow, owner, rigid_hands, log, t0, dense,
         if RULES["hand_cap"]:
             Wv = hand_cap(Wv, names, guide, log)
     Wv = smooth_on_model(V, faces, Wv)
+    if joints is not None and faces is not None and RULES["arm_reach"]:
+        Wv = arm_reach(V, faces, Wv, names, joints, height, log)
     if joints is not None:
         if RULES["limb_gate"]:
             Wv = limb_gate(V, Wv, names, joints, log)   # last, so no smoothing blurs an arm back onto a leg
@@ -386,7 +390,11 @@ def segment_distance(P, a, b):
 # Mr. Incredible; edge stretch in arms-up / arms-down / arms-forward / walk poses), none of them improved every body, and
 # each made Princess Peach worse (her stretched edges doubled). Off until a rule beats the baseline on every benchmark
 # body. See the memory note "rig benchmark".
-RULES = {"hand_cap": False, "limb_gate": False, "forearm_split": False, "reach_gate": False, "leg_cap": False}
+RULES = {"hand_cap": False, "limb_gate": False, "forearm_split": False, "reach_gate": False, "leg_cap": False,
+         "arm_reach": True}
+# arm_reach (2026-12-01, the elf's dress moved with her hands): reachability on the model's own surface. Benchmark: Goku
+#   x2, Mr. Incredible, Mewtwo ok; Peach armsdown 2,319 -> 2,560 stretched edges (+10 %, the skirt no longer follows the
+#   hands; posed renders look the same). Without the ARM_NEAR guard Goku's walk doubled (7.6k -> 15k).
 # 2026-11-30, for an elf's long dress torn between the legs (run sheet-20261130-210536). Both OFF:
 #  reach_gate (legs only): a limb bone keeps weight only where its own skin reaches along the surface without a detour.
 #    Benchmark: Mewtwo better (armsdown 824 -> 353 stretched), the others unchanged; not filmed yet. It does nothing for
@@ -437,6 +445,112 @@ def reach_gate(S, F, H, names, joints, height, log=print):
             moved[name] = float(H[far, b].sum())
             H[far, b] = 0.0
     log("reach gate: " + (", ".join(f"{n} {w:.0f}" for n, w in moved.items()) or "nothing") + " vertex-weights moved to the limb root")
+
+
+ARM_SEED = 0.035     # of the height: an arm bone's own skin is within this of the bone, and nearer it than any other bone
+ARM_SEED_BAND = 1.5  # ... and within this x the bone's nearest visible skin (a hand's skin is ~1 cm from it, a skirt 5 cm)
+ARM_SLACK = 1.5
+ARM_MARGIN = 0.03
+ARM_RAMP = 0.05      # of the height: past that, the bone's weight fades out over this much extra travel (no seam)
+ARM_COMPETE = 0.03   # of the height: an arm bone also gives up a vertex the body's own skin reaches this much sooner
+ARM_NEAR = (0.06, 0.09)   # of the height: within the first the arm's blend is left alone (armpit, flank, a fist on the
+                          # hip: gating there tore Goku's walk 7.6k -> 15k stretched edges); full gating past the second
+BODY_BONES = ("Hips", "Spine", "UpLeg", "Leg")   # the skin an arm competes with (a hand fused to a skirt in the mesh)
+
+
+def own_skin(P, tree, edge, joints, parts, candidates, samples=10):
+    """The candidates the bone sees: the straight line from the bone to the point passes no other surface on the way.
+    A skirt beside a hanging hand is near the hand's bones but behind the hand's own skin, so it is not the hand's."""
+    if not len(candidates):
+        return candidates
+    X = P[candidates]
+    best, foot = np.full(len(X), np.inf), np.zeros_like(X)
+    for part in parts:
+        a, b = np.asarray(joints[part]["head"], np.float64), np.asarray(joints[part]["tail"], np.float64)
+        ab = b - a
+        t = np.clip(((X - a) @ ab) / max(float(ab @ ab), 1e-12), 0, 1)
+        c = a + t[:, None] * ab
+        d = np.linalg.norm(X - c, axis=1)
+        closer = d < best
+        best[closer], foot[closer] = d[closer], c[closer]
+    s = np.linspace(0.05, 0.8, samples)
+    Q = foot[:, None, :] + s[None, :, None] * (X - foot)[:, None, :]
+    gap, _ = tree.query(Q.reshape(-1, 3))
+    # blocked: some sample on the way lies on other surface (within two edges), not counting the last stretch near X
+    blocked = (gap.reshape(len(X), samples) < 2.0 * edge).any(1) & (best > 4.0 * edge)
+    return candidates[~blocked]
+
+
+def arm_reach(V, faces, Wv, names, joints, height, log=print):
+    """Reachability on the model's own surface, for the arms. Every weight before this step is carried through space
+    (bone heat on a closed shape that fuses a hanging hand to the dress, then the 12 nearest points), so a gown took
+    hand and forearm weight wherever a cuff hung near it, and the skirt moved with the arms (the elf, 2026-12-01).
+    Here an arm bone keeps weight on a vertex only where the surface leads there from the bone's own skin without a
+    detour: travel along the welded surface <= ARM_SLACK x the straight distance + ARM_MARGIN. Pieces the bone's skin
+    is not on (separate layers of a native Pixal3D model) keep what they have. Taken weight goes to the vertex's other
+    bones; a vertex left with nothing takes its nearest non-arm bone."""
+    from scipy.sparse.csgraph import connected_components, dijkstra
+    t0 = time.time()
+    _, inv = np.unique(np.round(V, 6), axis=0, return_inverse=True)
+    inv = inv.ravel()
+    n = int(inv.max()) + 1
+    P = np.zeros((n, 3)); P[inv] = V
+    Fw = inv[np.asarray(faces)]
+    E = np.unique(np.sort(np.r_[Fw[:, [0, 1]], Fw[:, [1, 2]], Fw[:, [2, 0]]], axis=1), axis=0)
+    E = E[E[:, 0] != E[:, 1]]
+    L = np.linalg.norm(P[E[:, 0]] - P[E[:, 1]], axis=1)
+    graph = coo_matrix((np.r_[L, L], (np.r_[E[:, 0], E[:, 1]], np.r_[E[:, 1], E[:, 0]])), shape=(n, n)).tocsr()
+    _, comp = connected_components(graph, directed=False)
+    W = np.zeros((n, Wv.shape[1]), np.float32)
+    np.add.at(W, inv, Wv.astype(np.float32))
+    W /= np.bincount(inv, minlength=n).astype(np.float32)[:, None]
+    # each bone's straight distance: its segment, and a hand also its fingers
+    segs = {b: [name] for b, name in enumerate(names) if name in joints}
+    for b, name in enumerate(names):
+        for side in ("Left", "Right"):
+            if name.startswith(f"{side}Hand") and name != f"{side}Hand" and name in joints and f"{side}Hand" in names:
+                segs[names.index(f"{side}Hand")].append(name)
+                segs.pop(b, None)   # a finger is the hand here (the hands are rigid): it must not take the hand's skin
+    dist = np.full((n, len(names)), np.inf)   # bones without a segment of their own (fingers) are never nearest
+    for b, parts in segs.items():
+        for part in parts:
+            dist[:, b] = np.minimum(dist[:, b], segment_distance(P, np.asarray(joints[part]["head"], np.float64),
+                                                                  np.asarray(joints[part]["tail"], np.float64)))
+    nearest = np.argmin(dist, axis=1)
+    tree, edge = cKDTree(P), float(np.median(L))
+    arm = [b for b, name in enumerate(names) if name.endswith(("Arm", "ForeArm", "Hand")) and b in segs]
+    reach = ARM_SLACK, ARM_MARGIN * height, ARM_RAMP * height
+    report = []
+    body = [b for b, name in enumerate(names) if b in segs and name.endswith(BODY_BONES)]
+    body_seeds = np.concatenate([own_skin(P, tree, edge, joints, segs[b], np.where((nearest == b) & (dist[:, b] <= ARM_SEED * height))[0])
+                                 for b in body] or [np.zeros(0, int)])
+    body_travel = dijkstra(graph, directed=False, indices=np.unique(body_seeds), min_only=True) if len(body_seeds) else np.full(n, np.inf)
+    for b in arm:
+        has = W[:, b] > 1e-4
+        seeds = own_skin(P, tree, edge, joints, segs[b], np.where((nearest == b) & (dist[:, b] <= ARM_SEED * height))[0])
+        if len(seeds):
+            seeds = seeds[dist[seeds, b] <= ARM_SEED_BAND * max(float(np.percentile(dist[seeds, b], 10)), 2.0 * edge)]
+        if not has.any() or not len(seeds):
+            continue
+        travel = dijkstra(graph, directed=False, indices=seeds, min_only=True,
+                          limit=reach[0] * float(dist[has, b].max()) + reach[1] + reach[2])
+        mine = np.isin(comp, np.unique(comp[seeds]))
+        excess = np.maximum(travel - (reach[0] * dist[:, b] + reach[1]),   # a detour: across a gap or a garment
+                            travel - body_travel - ARM_COMPETE * height)       # the body's own skin is clearly nearer
+        guard = np.clip((dist[:, b] / height - ARM_NEAR[0]) / (ARM_NEAR[1] - ARM_NEAR[0]), 0.0, 1.0)
+        keep = np.where(mine & has, 1.0 - guard * (1.0 - np.clip(1.0 - excess / reach[2], 0.0, 1.0)), 1.0)
+        taken = W[:, b] * (1.0 - keep)
+        if taken.sum() > 0:
+            W[:, b] -= taken
+            report.append(f"{names[b]} {int((keep < 1).sum())} vertices ({float(taken.sum()):.0f} weight)")
+    total = W.sum(1)
+    empty = total < 1e-6
+    if empty.any():
+        body = np.array([b not in arm for b in range(len(names))])
+        W[empty, np.argmin(np.where(body, dist[empty], np.inf), axis=1)] = 1.0
+    W /= np.maximum(W.sum(1, keepdims=True), 1e-12)
+    log(f"arm reach: {', '.join(report) or 'nothing gated'}, {time.time() - t0:.1f}s")
+    return W[inv]
 
 
 def limb_gate(V, Wv, names, joints, log=print):
