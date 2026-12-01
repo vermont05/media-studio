@@ -14,6 +14,7 @@ against torch (`torch-cluster`) are built after the rest of the lock, without bu
 |---|---|
 | Ubuntu 24.04+ (tested on 26.04), python3 ≥ 3.11 | the studio server (stdlib only) |
 | `git`, `curl`, `ffmpeg` | everything |
+| `libopengl0` (`libOpenGL.so.0`) | pymeshlab's file plugins: closing character shapes (hunyuan3d venv); desktop installs have it, a minimal one (em680) may not |
 | [`uv`](https://docs.astral.sh/uv/): `curl -LsSf https://astral.sh/uv/install.sh \| sh` | every engine venv |
 | 32 GB RAM | the 14B models are streamed from RAM on 8 GB cards; stop other RAM users (iGPU LLMs) during big jobs |
 | NVIDIA: driver ≥ 595, a CUDA 13.x toolkit in `/usr/local/cuda-13.*` (NVIDIA's apt repo, `cuda-toolkit-13-1`), `gcc-12` | Pixal3D's compiled extensions, torch-cluster. Ubuntu's own `nvidia-cuda-toolkit` is CUDA 12 and won't do; the installer picks the newest `/usr/local/cuda-13.*` even when a CUDA 12 `nvcc` is first on PATH |

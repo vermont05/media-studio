@@ -334,6 +334,9 @@ def main():
     missing = [tool for tool in ("git", "uv", "ffmpeg", "curl") if not shutil.which(tool)]
     if missing:
         raise SystemExit(f"Install these first: {' '.join(missing)} (uv: curl -LsSf https://astral.sh/uv/install.sh | sh)")
+    if "libOpenGL.so.0" not in subprocess.run(["ldconfig", "-p"], capture_output=True, text=True).stdout:
+        say("note: libOpenGL.so.0 is missing (sudo apt install libopengl0): pymeshlab can't load meshes without it, "
+            "so character shapes fail at the solidify step")
     if sys.version_info < (3, 11):
         raise SystemExit("The studio needs python3 >= 3.11 (tomllib).")
     if backend == "cuda":
