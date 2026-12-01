@@ -172,9 +172,7 @@ def naf_lowres():
         spec = importlib.util.spec_from_file_location("natten_lowres_shim", os.path.join(engine, "rocm", "shims", "natten", "__init__.py"))
         shim = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(shim)
-        # the stand-in returns bf16 (what em680's all-shim path expects); next to the real natten the features stay in
-        # the query's dtype, or grid_sample later fails with "expected scalar type BFloat16 but found Float"
-        natten.na2d_lowres = lambda q, k, v, kernel_size, **kw: shim.na2d_lowres(q, k, v, kernel_size, **{"out_dtype": q.dtype, **kw})
+        natten.na2d_lowres = shim.na2d_lowres   # bf16 out: patches/0002-8gb-memory.patch's grid_sample takes it
 
 def main():
     ap = argparse.ArgumentParser()

@@ -1,5 +1,7 @@
 # Pixal3D native pipeline (TencentARC weights) for one-picture characters, on top of TRELLIS.2.
-# Two pins until one commit is verified on both GPU families: lianli (CUDA) runs f7cf384, em680 (ROCm) runs 8d035fb.
+# One pin for every GPU. 8 GB cards add patches/0002-8gb-memory.patch (em680's "run on 8 GB" commit dbc2839, pixal3d/
+# and inference.py only: empty_cache between stages, the decoder's last layers on the CPU when an fp32 copy won't fit,
+# grid_sample for a bf16 feature map with fp32 coordinates); the ROCm stand-ins live in rocm/ and run.py loads them.
 [upstream]
 repo   = "https://github.com/TencentARC/Pixal3D.git"
 branch = "main"
@@ -7,9 +9,12 @@ commit = "f7cf384"
 python = "3.12"
 patches = ["patches/0001-local-model-paths.patch"]
 
+[upstream.by_env.5060]
+patches = ["patches/0001-local-model-paths.patch", "patches/0002-8gb-memory.patch"]
+
 [upstream.by_env.7600m]
-commit = "8d035fb"
 python = "3.11"
+patches = ["patches/0001-local-model-paths.patch", "patches/0002-8gb-memory.patch"]
 
 [trellis2]
 repo   = "https://github.com/microsoft/TRELLIS.2.git"
