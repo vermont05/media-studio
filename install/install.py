@@ -212,6 +212,11 @@ def setup_characters(e):
             run([node_bin / "npm", "run", "build"], cwd=dest, env={"PATH": f"{node_bin}:{os.environ['PATH']}"})
     e.venv(".venv-mia", lock=e.dir / "lock" / f"mia-{e.backend}.txt", python=deps["make_it_animatable"].get("python", "3.11"))
     e.venv(".venv-blender", lock=e.dir / "lock" / f"blender-{e.backend}.txt", python="3.11")
+    mia = e.dir / "make-it-animatable"
+    if not (mia / "output" / "best" / "new" / "bw.pth").exists():   # the learned rig's checkpoints (1.3 GB), per its README
+        say("characters: downloading Make-It-Animatable's pretrained models (1.3 GB)")
+        run([e.dir / ".venv-mia" / "bin" / "hf", "download", "jasongzy/Make-It-Animatable",
+             "--include", "output/best/new/**", "--local-dir", mia])
     node_bin = node(e)
     if not (e.dir / "rig-runner" / "node_modules").is_dir():
         run([node_bin / "npm", "ci"], cwd=e.dir / "rig-runner", env={"PATH": f"{node_bin}:{os.environ['PATH']}"})
