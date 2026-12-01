@@ -149,6 +149,31 @@ def rss_mb():
     return None
 
 
+
+def naf_lowres():
+    """Cards under 12 GB (jonsbo's 5060, em680's 7600M XT): NAF's attention upsamples its key/value maps to full
+    resolution first, a single 4 GB allocation at 1024. Instead: patch NAF's torch-hub copy to call na2d_lowres
+    (engines/pixal3d/patches/naf-lowres.patch, idempotent), and give the natten module that function from the pure-
+    torch stand-in if the real natten lacks it. Runs before the pipeline imports NAF."""
+    import subprocess
+    if not ROCM and torch.cuda.get_device_properties(0).total_memory >= 12 * 2**30:
+        return
+    engine = os.path.dirname(BASE)
+    hub = os.path.join(torch.hub.get_dir(), "valeoai_NAF_main")
+    if not os.path.isdir(hub):
+        torch.hub.list("valeoai/NAF", trust_repo=True)   # fetches the repo into the hub cache, as the pipeline would
+    target = os.path.join(hub, "src", "layers", "attentions.py")
+    if os.path.isfile(target) and "NATTEN_LOWRES" not in open(target).read():
+        subprocess.run(["git", "apply", "-p1", os.path.join(engine, "patches", "naf-lowres.patch")], cwd=hub, check=True)
+        emit("NAF low-res attention patched", path=hub)
+    import natten
+    if not hasattr(natten, "na2d_lowres"):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("natten_lowres_shim", os.path.join(engine, "rocm", "shims", "natten", "__init__.py"))
+        shim = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(shim)
+        natten.na2d_lowres = shim.na2d_lowres
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("image")
@@ -178,6 +203,7 @@ def main():
             super().__init__(model_name="ZhengPeng7/BiRefNet", **kw)  # ignore gated request
     _rembg.BiRefNet = BiRefNet
     install_lazy_loading()
+    naf_lowres()
     # PIXAL3D_MODEL_PATH: a local copy of TencentARC/Pixal3D (em680: ~/models/pixal3d); else the Hugging Face id.
     model_path = os.environ.get("PIXAL3D_MODEL_PATH")
     pipeline = (pixal_infer.init_pipeline(model_path=model_path, device="cuda", low_vram=low_vram) if model_path
