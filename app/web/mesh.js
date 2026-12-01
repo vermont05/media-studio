@@ -40,8 +40,26 @@ const MARKER_SIDE = (key) => (key.startsWith('Left') ? '#3cb44b' : '#4363d8');
 const JOB_STEP = { generate: 2, analyze: 2, redraw: 2, from_sheet: 3, after_pose_review: 3,
                    from_image: 3, from_views: 3, retexture: 3, autorig: 5, rig_markers: 5, export_clips: 5 };
 
+// The bare character description inside an idea: a pasted prompt (Copy prompt on an earlier picture, or a prompt
+// another tool wrote) can carry our own template and its own view/layout words — "a character turnaround sheet …
+// shown four times", "Seen from a three-quarter view", "Plain white background". Left in, they fight the view picked
+// here (a 3/4 request came out as a turnaround) and stack up a little more every round. Removed, the picked view wins.
+const LAYOUT_WORDS = /(?:,|\.|;|\s--|\s—)?\s*(?:a\s+|the\s+)?(?:character\s+(?:turnaround\s+|reference\s+)?sheet|turnaround\s+sheet|reference\s+sheet)\b|\bshown\s+(?:four|three|two|4|3|2)\s+times\b|\bside\s+by\s+side\b|\bseen\s+(?:straight\s+)?from\s+(?:the\s+front|a\s+three-quarter|the\s+side|the\s+back)|\bfrom\s+the\s+side\s+in\s+strict\s+profile|\bclean,\s+well-lit\s+illustration|\bplain\s+white\s+background/i;
+function bareIdea(idea) {
+  let text = String(idea || '').trim();
+  for (let i = 0; i < 5; i++) {   // our own prefixes, however many times a pasted prompt was wrapped
+    const next = text.replace(/^\s*(?:a\s+single\s+full-body\s+character\s+design|a\s+character\s+turnaround\s+sheet:\s+the\s+same\s+single\s+full-body\s+character(?:\s+design)?)\s*[:,]\s*/i, '');
+    if (next === text) break;
+    text = next;
+  }
+  const cut = text.search(LAYOUT_WORDS);
+  if (cut > 0) text = text.slice(0, cut);
+  return text.replace(/[\s,.;:—-]+$/, '').trim() || String(idea || '').trim();
+}
+
 // The prompt templates for starting pictures (the image module's generate does the drawing; T16's wizard words).
-function starter(kind, idea) {
+function starter(kind, rawIdea) {
+  const idea = bareIdea(rawIdea);
   const body = {
     front: `A single full-body character design: ${idea}. Seen straight from the front, standing, the whole body from head to feet with nothing cut off.`,
     threequarter: `A single full-body character design: ${idea}. Seen from a three-quarter view — the front of the body and one of its sides at the same time — standing, the whole body from head to feet with nothing cut off.`,
