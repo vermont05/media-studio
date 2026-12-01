@@ -37,10 +37,12 @@ asset's `params`) or from an asset's **Use this asset** action button, where `fi
 
 ## Studio.watchIntent(el, module, model?)
 
-Attach to a module's main prompt field (textarea/input). It fires POST `/api/intent` **on focus or
-the first keystroke, at most once per 10 s** per module+model — the residency manager loads the model
-when the GPU is free. Opening a tab must never send intent; only this listener does. The server
-debounces too, so an extra call is harmless. Returns a detach function.
+**Off by default (`Shell.PRELOAD_ON_INTENT = false`): models load only when a job runs, as its Load step.**
+Nothing loads on opening a tab, focusing a field or typing.
+
+With the switch on, it fires POST `/api/intent` on focus or the first keystroke, at most once per 10 s per
+module+model, and the residency manager loads the model when the GPU is free. Modules keep calling it either
+way; it returns a detach function.
 
 ```js
 Studio.watchIntent(textarea, "image", "sd-model");

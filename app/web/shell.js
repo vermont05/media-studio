@@ -537,7 +537,13 @@ Shell.sendIntent = function (module, model) {
   Shell.post('/api/intent', body).catch(() => { /* the server debounces too; a lost intent is not an error */ });
 };
 
+// Models load only when a job runs (its own Load step): focusing or typing in a prompt box loads nothing.
+// Preloading on focus/typing held the GPU and showed long loading panels for models nobody had asked for yet,
+// and the server replayed the last intent after every job. watchIntent stays so module panels keep working.
+Shell.PRELOAD_ON_INTENT = false;
+
 Shell.watchIntent = function (el, module, model) {
+  if (!Shell.PRELOAD_ON_INTENT) return () => {};
   const key = `${module} ${model || ''}`;
   const fire = () => {
     const now = Date.now();
