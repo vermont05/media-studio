@@ -19,6 +19,10 @@ export CUDA_HOME PATH="$CUDA_HOME/bin:$PATH"
 echo "   CUDA toolkit: $CUDA_HOME (torch built with $TORCH_CUDA)"
 export TORCH_CUDA_ARCH_LIST="${TORCH_CUDA_ARCH_LIST:-12.0}"   # RTX 50xx (sm_120)
 export CC="${CC:-gcc-12}" CXX="${CXX:-g++-12}"
+# CMake 4.x from PyPI into the venv (natten builds with CMake): Ubuntu 24.04's 3.28 test-compiles for sm_52, which
+# CUDA 13 dropped. lianli built with CMake 4.2.
+uv pip install -p "$PY" "cmake==4.2.3" ninja >> "$LOG" 2>&1 || { echo "FAILED: cmake/ninja into the venv"; exit 1; }
+export PATH="$(dirname "$PY"):$PATH" CUDAARCHS="${TORCH_CUDA_ARCH_LIST//./}"
 pipi() { uv pip install -p "$PY" --no-build-isolation --no-deps "$@" >> "$LOG" 2>&1 || { echo "FAILED: $*  (see $LOG)"; exit 1; }; }
 clone() { [ -d "$B/$2" ] || git clone -q --recursive "$1" "$B/$2"; git -C "$B/$2" checkout -q "$3"; git -C "$B/$2" submodule update -q --init --recursive; }
 cpp20() { sed -i 's/-std=c++17/-std=c++20/g' "$1"; }
