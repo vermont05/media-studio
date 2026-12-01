@@ -6,7 +6,8 @@
   "ui": "ui.js",
   "needs": {
     "backends": [
-      "cuda"
+      "cuda",
+      "rocm"
     ],
     "paths": [
       "${workers}",

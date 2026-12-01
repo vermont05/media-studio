@@ -49,7 +49,28 @@ def _rocm():
                 total, used = int(level.get("total", 0)), int(level.get("used", 0))
                 if total:
                     return card.get("device", "amdgpu"), total // 2**20, used // 2**20
-    return None
+    return _amdgpu_sysfs()
+
+
+def _amdgpu_sysfs():
+    """(name, total_mib, used_mib) from the amdgpu driver's own counters, or None. A ROCm that came as pip packages
+    (TheRock, as on em680) installs neither rocm-smi nor amd-smi; the kernel driver is always there. The biggest
+    card wins, so an iGPU next to a discrete GPU (em680: 680M + 7600M XT) reports the real one."""
+    best = None
+    for device in Path("/sys/class/drm").glob("card*/device"):
+        try:
+            if (device / "vendor").read_text().strip() != "0x1002":
+                continue
+            total = int((device / "mem_info_vram_total").read_text())
+            used = int((device / "mem_info_vram_used").read_text())
+        except (OSError, ValueError):
+            continue
+        if best is None or total > best[1]:
+            name = f"amdgpu {(device / 'device').read_text().strip()}" if (device / "device").exists() else "amdgpu"
+            best = (name, total, used)
+    if best is None or best[1] < 2 * 2**30:   # a 512 MB iGPU carve-out alone is not a GPU to run models on
+        return None
+    return best[0], best[1] // 2**20, best[2] // 2**20
 
 
 def _gpu():

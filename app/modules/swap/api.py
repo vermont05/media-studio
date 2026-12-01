@@ -101,12 +101,16 @@ def make_compare(src, result, out):
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
         return None
-    filter_ = (f"[0:v]fps={fps},scale=-2:480,trim=end_frame={frames},setpts=PTS-STARTPTS,{label.format('ORIGINAL')}[a];"
-               f"[1:v]scale=-2:480,{label.format('SWAPPED')}[b];[a][b]hstack=inputs=2")
-    done = subprocess.run([ffmpeg, "-v", "error", "-y", "-i", str(src), "-i", str(result),
-                           "-filter_complex", filter_, "-c:v", "libx264", "-pix_fmt", "yuv420p",
-                           "-crf", "18", str(out)], capture_output=True)
-    return out if done.returncode == 0 and out.is_file() else None
+    # Labelled first; an ffmpeg built without drawtext (em680's static build) gets the same video without labels.
+    for left, right in ((f",{label.format('ORIGINAL')}", f",{label.format('SWAPPED')}"), ("", "")):
+        filter_ = (f"[0:v]fps={fps},scale=-2:480,trim=end_frame={frames},setpts=PTS-STARTPTS{left}[a];"
+                   f"[1:v]scale=-2:480{right}[b];[a][b]hstack=inputs=2")
+        done = subprocess.run([ffmpeg, "-v", "error", "-y", "-i", str(src), "-i", str(result),
+                               "-filter_complex", filter_, "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                               "-crf", "18", str(out)], capture_output=True)
+        if done.returncode == 0 and out.is_file():
+            return out
+    return None
 
 
 def run(job, ctx):
