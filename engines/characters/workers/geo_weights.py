@@ -210,6 +210,11 @@ def _from_heat(V, heat, names, tree, follow, owner, rigid_hands, log, t0, dense,
     Wv = smooth_on_model(V, faces, Wv)
     if joints is not None and faces is not None and RULES["arm_reach"]:
         Wv = arm_reach(V, faces, Wv, names, joints, height, log)
+    if head is not None and RULES["head_final"]:
+        # again on the model's own vertices: the smoothing passes above (8 % of the height on the dense surface) carry
+        # the neck's weight back up over the jaw, and the lower face bent with the neck in every clip (em680 elf)
+        Wv = np.asarray(Wv, np.float32).copy()
+        rigid_head(V, Wv, names, head, height)
     if joints is not None:
         if RULES["limb_gate"]:
             Wv = limb_gate(V, Wv, names, joints, log)   # last, so no smoothing blurs an arm back onto a leg
@@ -391,10 +396,13 @@ def segment_distance(P, a, b):
 # each made Princess Peach worse (her stretched edges doubled). Off until a rule beats the baseline on every benchmark
 # body. See the memory note "rig benchmark".
 RULES = {"hand_cap": False, "limb_gate": False, "forearm_split": False, "reach_gate": False, "leg_cap": False,
-         "arm_reach": True}
+         "arm_reach": True, "head_final": True}
 # arm_reach (2026-12-01, the elf's dress moved with her hands): reachability on the model's own surface. Benchmark: Goku
 #   x2, Mr. Incredible, Mewtwo ok; Peach armsdown 2,319 -> 2,560 stretched edges (+10 %, the skirt no longer follows the
 #   hands; posed renders look the same). Without the ARM_NEAR guard Goku's walk doubled (7.6k -> 15k).
+# head_final (2026-12-01, the em680 elf's face bent in clips): rigid_head again after all smoothing. Head weight on the
+#   lowest 0.03h of the face 0.61 -> 0.83. Benchmark (arm poses only, no neck turn): Mewtwo armsdown 833 -> 475,
+#   armsfwd 2,097 -> 2,354 (renders show no tear); Goku, Mr. Incredible ok; Peach armsdown 2,560 -> 2,696.
 # 2026-11-30, for an elf's long dress torn between the legs (run sheet-20261130-210536). Both OFF:
 #  reach_gate (legs only): a limb bone keeps weight only where its own skin reaches along the surface without a detour.
 #    Benchmark: Mewtwo better (armsdown 824 -> 353 stretched), the others unchanged; not filmed yet. It does nothing for
