@@ -1,0 +1,6 @@
+# Hunyuan3D-2: multi-view shape (objects "from views") and the mesh helpers (thumbnails, OBJ export, turning a GLB).
+[upstream]
+repo   = "https://github.com/Tencent-Hunyuan/Hunyuan3D-2.git"
+branch = "main"
+commit = "f8db630"
+python = "3.11"

@@ -1,0 +1,52 @@
+{
+  "id": "video",
+  "title": "Video",
+  "icon": "\u25b6",
+  "order": 6,
+  "ui": "ui.js",
+  "needs": {
+    "backends": [
+      "cuda"
+    ],
+    "paths": [
+      "${video}"
+    ]
+  },
+  "models": [],
+  "actions": [
+    {
+      "id": "generate",
+      "label": "Generate video",
+      "input_kinds": [],
+      "output_kind": "video"
+    },
+    {
+      "id": "animate",
+      "label": "Animate this picture",
+      "input_kinds": [
+        "image"
+      ],
+      "output_kind": "video"
+    }
+  ],
+  "steps": {
+    "generate": [
+      "enhance",
+      "encode",
+      "draft",
+      "upscale",
+      "refine",
+      "decode",
+      "save"
+    ],
+    "animate": [
+      "enhance",
+      "encode",
+      "draft",
+      "upscale",
+      "refine",
+      "decode",
+      "save"
+    ]
+  }
+}

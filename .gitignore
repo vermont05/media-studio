@@ -1,0 +1,30 @@
+# Box-local: never in git
+studio.toml
+data/
+__pycache__/
+*.pyc
+*.log
+*.bak
+*.bak-*
+*.*.bak
+
+# What install.sh puts inside each engine (checkouts, venvs, models, builds, links to an existing box layout)
+engines/*/upstream
+engines/*/.venv
+engines/*/.venv-*
+engines/*/build/
+engines/pixal3d/trellis2
+engines/pixal3d/autotune_cache.json
+engines/characters/make-it-animatable
+engines/characters/pytorch3d
+engines/characters/mesh2motion
+engines/characters/node
+engines/characters/mano
+engines/characters/mixamo
+engines/characters/rig-runner/node_modules
+# what the characters app writes while it works
+engines/characters/workers/out/
+engines/characters/workers/work/
+engines/characters/workers/media/
+engines/characters/workers/logs/
+engines/characters/workers/experiments/

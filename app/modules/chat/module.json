@@ -1,0 +1,24 @@
+{
+  "id": "chat",
+  "title": "Chat",
+  "icon": "\ud83d\udcac",
+  "order": 1,
+  "ui": "ui.js",
+  "needs": {
+    "backends": [
+      "cuda",
+      "rocm",
+      "cpu"
+    ]
+  },
+  "models": [],
+  "actions": [
+    {
+      "id": "talk",
+      "label": "Chat",
+      "input_kinds": [],
+      "output_kind": "text"
+    }
+  ],
+  "steps": {}
+}

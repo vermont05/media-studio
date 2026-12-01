@@ -1,0 +1,7 @@
+# Wan2GP (WanGP): image, video, swap, music, voice, and the texture/shape stages of objects.
+# One branch for every GPU: upstream 717ccee + em680's ROCm commits (all gated on torch.version.hip, so CUDA is unchanged).
+[upstream]
+repo   = "https://github.com/vermont05/WanGP.git"
+branch = "media-studio"
+commit = "722e5a6e76714827fb457061af4de143b0585838"
+python = "3.11"

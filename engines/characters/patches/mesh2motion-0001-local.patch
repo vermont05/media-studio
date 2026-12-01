@@ -1,0 +1,238 @@
+diff --git a/src/CustomModelUploadBootstrap.ts b/src/CustomModelUploadBootstrap.ts
+index f5f9e30..dd2dd57 100644
+--- a/src/CustomModelUploadBootstrap.ts
++++ b/src/CustomModelUploadBootstrap.ts
+@@ -1,7 +1,9 @@
++import { Box3, Quaternion, Vector3, type Bone } from 'three'
+ import { Mesh2MotionEngine } from './Mesh2MotionEngine'
++import { ModelCleanupUtility } from './lib/processes/load-model/ModelCleanupUtility'
+ 
+ export class CustomModelUploadBootstrap {
+-  private readonly mesh2motion_engine: Mesh2MotionEngine
++  public readonly mesh2motion_engine: Mesh2MotionEngine
+ 
+   constructor () {
+     this.mesh2motion_engine = new Mesh2MotionEngine()
+@@ -10,3 +12,198 @@ export class CustomModelUploadBootstrap {
+ 
+ // instantiate the class to setup event listeners
+ const app = new CustomModelUploadBootstrap()
++const engine = app.mesh2motion_engine
++;(window as unknown as { m2m: Mesh2MotionEngine }).m2m = engine
++
++// ---- Turnaround app: ?model=<url of a GLB> opens that model and fits the human skeleton to it automatically ----
++
++interface PredictedJoint { head: number[], tail: number[] }
++interface Prediction { bbox: number[][], bones: string[], vertices: number, joints: Record<string, PredictedJoint> }
++type Target = [string, 'head' | 'tail']
++
++const TEMPLATE_HIPS_HEIGHT = 0.917 // of the human rig, with its feet on the floor
++
++/** Mesh2Motion bone -> joint of the prediction it sits on. */
++function bone_targets (): Record<string, Target> {
++  const map: Record<string, Target> = {
++    pelvis: ['Hips', 'head'],
++    spine_01: ['Spine', 'head'],
++    spine_02: ['Spine1', 'head'],
++    spine_03: ['Spine2', 'head'],
++    neck_01: ['Neck', 'head'],
++    head: ['Head', 'head'],
++    head_leaf: ['Head', 'tail']
++  }
++  for (const [suffix, side] of [['l', 'Left'], ['r', 'Right']]) {
++    map[`clavicle_${suffix}`] = [`${side}Shoulder`, 'head']
++    map[`upperarm_${suffix}`] = [`${side}Arm`, 'head']
++    map[`lowerarm_${suffix}`] = [`${side}ForeArm`, 'head']
++    map[`hand_${suffix}`] = [`${side}Hand`, 'head']
++    map[`thigh_${suffix}`] = [`${side}UpLeg`, 'head']
++    map[`calf_${suffix}`] = [`${side}Leg`, 'head']
++    map[`foot_${suffix}`] = [`${side}Foot`, 'head']
++    map[`ball_${suffix}`] = [`${side}ToeBase`, 'head']
++    map[`ball_leaf_${suffix}`] = [`${side}ToeBase`, 'tail']
++    for (const finger of ['thumb', 'index', 'middle', 'ring', 'pinky']) {
++      const name = `${side}Hand${finger[0].toUpperCase()}${finger.slice(1)}`
++      map[`${finger}_01_${suffix}`] = [`${name}1`, 'head']
++      map[`${finger}_02_${suffix}`] = [`${name}2`, 'head']
++      map[`${finger}_03_${suffix}`] = [`${name}3`, 'head']
++      map[`${finger}_04_leaf_${suffix}`] = [`${name}3`, 'tail']
++    }
++  }
++  return map
++}
++
++/** The child a bone points at, where it has several. */
++function aim_child (name: string): string | undefined {
++  if (name === 'spine_03') return 'neck_01'
++  if (name === 'pelvis') return 'spine_01'
++  const hand = name.match(/^hand_([lr])$/)
++  return hand !== null ? `middle_01_${hand[1]}` : undefined
++}
++
++const pause = async (ms: number): Promise<void> => { await new Promise(resolve => setTimeout(resolve, ms)) }
++
++async function wait_for_step (step: string): Promise<void> {
++  for (let tries = 0; tries < 600; tries++) {
++    if (String(engine.process_step) === step) return
++    await pause(100)
++  }
++  throw new Error(`Timed out waiting for the ${step} step.`)
++}
++
++/** Move and turn every bone onto the predicted joints, parents first. Turning matters: an A-posed arm needs its bones to point along it. */
++function fit_skeleton (prediction: Prediction, glb_to_world: (p: number[]) => Vector3): void {
++  const targets = bone_targets()
++  const bones = engine.edit_skeleton_step.skeleton().bones
++  const by_name = new Map<string, Bone>(bones.map(bone => [bone.name, bone]))
++  bones.forEach(bone => { bone.updateWorldMatrix(true, false) })
++  const rest_position = new Map<Bone, Vector3>(bones.map(bone => [bone, new Vector3().setFromMatrixPosition(bone.matrixWorld)]))
++  const rest_rotation = new Map<Bone, Quaternion>(bones.map(bone => [bone, bone.getWorldQuaternion(new Quaternion())]))
++  const target_of = (bone: Bone | undefined): Vector3 | undefined => {
++    const target = bone === undefined ? undefined : targets[bone.name]
++    return target === undefined ? undefined : glb_to_world(prediction.joints[target[0]][target[1]])
++  }
++  const new_position = new Map<Bone, Vector3>()
++  const new_rotation = new Map<Bone, Quaternion>()
++
++  for (const bone of bones) { // the skeleton lists parents before their children
++    const parent = bone.parent as Bone
++    const has_parent_bone = new_rotation.has(parent)
++    const parent_rotation = has_parent_bone ? new_rotation.get(parent)! : parent.getWorldQuaternion(new Quaternion())
++    const parent_position = has_parent_bone ? new_position.get(parent)! : new Vector3().setFromMatrixPosition(parent.matrixWorld)
++    const target = target_of(bone)
++    const position = target ?? rest_position.get(bone)!.clone()
++
++    const children = bone.children as Bone[]
++    const aim = aim_child(bone.name) !== undefined ? by_name.get(aim_child(bone.name)!) : children[0]
++    const aim_target = target_of(aim)
++    let rotation: Quaternion
++    if (target !== undefined && aim !== undefined && aim_target !== undefined) {
++      const rest_direction = rest_position.get(aim)!.clone().sub(rest_position.get(bone)!).normalize()
++      const new_direction = aim_target.clone().sub(target).normalize()
++      rotation = new Quaternion().setFromUnitVectors(rest_direction, new_direction).multiply(rest_rotation.get(bone)!)
++    } else { // a leaf, or the root: keep its pose relative to its parent
++      rotation = parent_rotation.clone().multiply(bone.quaternion)
++    }
++    new_position.set(bone, position)
++    new_rotation.set(bone, rotation)
++
++    const inverse_parent = parent_rotation.clone().invert()
++    bone.position.copy(position.clone().sub(parent_position).applyQuaternion(inverse_parent))
++    bone.quaternion.copy(inverse_parent.multiply(rotation))
++  }
++  bones.forEach(bone => { bone.updateMatrixWorld(true) })
++}
++
++function show_status (text: string, is_error = false): void {
++  let banner = document.querySelector<HTMLElement>('#autorig-status')
++  if (banner === null) {
++    banner = document.createElement('div')
++    banner.id = 'autorig-status'
++    banner.style.cssText = 'position:fixed;top:52px;left:50%;transform:translateX(-50%);z-index:50;padding:8px 14px;border-radius:4px;background:#14202e;color:#fff;font:14px sans-serif;max-width:70vw'
++    document.body.append(banner)
++  }
++  banner.style.background = is_error ? '#8a1f1f' : '#14202e'
++  banner.textContent = text
++}
++
++/** Replace Mesh2Motion's calculated weights with the predicted ones, translating the bone numbers. Falls back to calculated weights if the vertices don't line up. */
++function use_predicted_weights (prediction: Prediction, data: Uint8Array): void {
++  const targets = bone_targets()
++  engine.weight_skin_step.weight_override = (geometry, skeleton) => {
++    const count = geometry.getAttribute('position').count
++    if (count !== prediction.vertices || data.length !== count * 8) {
++      console.warn('Predicted weights do not match this mesh; using calculated weights.', count, prediction.vertices)
++      return null
++    }
++    const index_of = new Map<string, number>()
++    skeleton.bones.forEach((bone, index) => {
++      const target = targets[bone.name]
++      if (target !== undefined && target[1] === 'head') index_of.set(target[0], index)
++    })
++    const translated = prediction.bones.map(name => index_of.get(name) ?? 0)
++    const indices: number[] = new Array(count * 4)
++    const weights: number[] = new Array(count * 4)
++    for (let v = 0; v < count; v++) {
++      const sum = data[v * 8 + 4] + data[v * 8 + 5] + data[v * 8 + 6] + data[v * 8 + 7]
++      for (let i = 0; i < 4; i++) {
++        indices[v * 4 + i] = translated[data[v * 8 + i]]
++        weights[v * 4 + i] = sum > 0 ? data[v * 8 + 4 + i] / sum : (i === 0 ? 1 : 0)
++      }
++    }
++    return [indices, weights]
++  }
++}
++
++async function auto_rig (model_url: URL): Promise<void> {
++  const parts = model_url.pathname.split('/').filter(Boolean)
++  show_status('Auto-rigging: finding the joints…')
++  const response = await fetch('/api/autorig', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ run: parts[1], file: parts[2] }) })
++  const prediction = await response.json() as Prediction & { error?: string }
++  if (!response.ok) throw new Error(prediction.error ?? 'Auto-rigging failed.')
++  const weight_url = `/runs/${parts[1]}/${parts[2].replace(/\.glb$/, '')}.joints.weights.bin`
++  const weights = await fetch(weight_url)
++  if (weights.ok) use_predicted_weights(prediction, new Uint8Array(await weights.arrayBuffer()))
++  await wait_for_step('load-skeleton')
++
++  // Stand the model on the floor with its hips over the origin, where the rig's root is.
++  const meshes = engine.load_model_step.model_meshes()
++  const loaded = new Box3().setFromObject(meshes)
++  const glb_min = new Vector3(...prediction.bbox[0] as [number, number, number])
++  const scale = (loaded.max.y - loaded.min.y) / (prediction.bbox[1][1] - prediction.bbox[0][1])
++  const raw_to_loaded = (p: number[]): Vector3 => new Vector3(p[0], p[1], p[2]).sub(glb_min).multiplyScalar(scale).add(loaded.min)
++  const hips = raw_to_loaded(prediction.joints.Hips.head)
++  const offset = new Vector3(-hips.x, -loaded.min.y, -hips.z)
++  ModelCleanupUtility.translate_model_vertices(meshes, offset.x, offset.y, offset.z)
++  const glb_to_world = (p: number[]): Vector3 => raw_to_loaded(p).add(offset)
++
++  const select = document.querySelector<HTMLSelectElement>('#skeleton-selection')!
++  select.value = 'human'
++  select.dispatchEvent(new Event('change', { bubbles: true }))
++  await pause(600)
++
++  // Animations move the hips in absolute units, so the rig's scale has to match the character's leg length.
++  const slider = document.querySelector<HTMLInputElement>('#scale-skeleton-input')!
++  slider.value = String(glb_to_world(prediction.joints.Hips.head).y / TEMPLATE_HIPS_HEIGHT)
++  slider.dispatchEvent(new Event('input', { bubbles: true }))
++  await pause(600)
++
++  document.querySelector<HTMLButtonElement>('#load-skeleton-button')!.click()
++  await wait_for_step('edit-skeleton')
++  await pause(300)
++  fit_skeleton(prediction, glb_to_world)
++  engine.edit_skeleton_step.store_bone_state_for_undo()
++  engine.edit_skeleton_step.dispatchEvent(new CustomEvent('skeletonTransformed'))
++  show_status('Auto-rigged. Adjust any joint, then click Finish.')
++}
++
++const model_param = new URLSearchParams(window.location.search).get('model')
++if (model_param !== null) {
++  const model_url = new URL(model_param, window.location.href)
++  if (model_url.origin === window.location.origin && model_url.pathname.endsWith('.glb')) {
++    engine.load_model_step.load_model_file(model_url.href, 'glb')
++    auto_rig(model_url).catch((error: Error) => { show_status(`Auto-rig failed: ${error.message} You can still place the joints by hand.`, true) })
++  }
++}
+diff --git a/src/lib/processes/weight-skin/StepWeightSkin.ts b/src/lib/processes/weight-skin/StepWeightSkin.ts
+index 9d598b6..63fe6df 100644
+--- a/src/lib/processes/weight-skin/StepWeightSkin.ts
++++ b/src/lib/processes/weight-skin/StepWeightSkin.ts
+@@ -161,6 +161,9 @@ export class StepWeightSkin extends EventTarget {
+     this.bone_skinning_formula.set_arm_plane_offset(offset)
+   }
+ 
++  // Turnaround app: supplies predicted weights for a geometry, or null to calculate them as usual
++  public weight_override: ((geometry: BufferGeometry, skeleton: Skeleton) => number[][] | null) | null = null
++
+   public calculate_weights (): number[][] {
+     if (this.bone_skinning_formula === undefined) return [[], []]
+     return this.bone_skinning_formula.calculate_indexes_and_weights()
+@@ -177,7 +180,8 @@ export class StepWeightSkin extends EventTarget {
+     // loop through each mesh geometry and calculate the weights
+     this.all_mesh_geometry.forEach((geometry_data: BufferGeometry, idx: number) => {
+       this.bone_skinning_formula!.set_geometry(geometry_data)
+-      const [final_skin_indices, final_skin_weights]: number[][] = this.calculate_weights()
++      const override_weights = this.skeleton() !== undefined ? this.weight_override?.(geometry_data, this.skeleton()!) ?? null : null
++      const [final_skin_indices, final_skin_weights]: number[][] = override_weights ?? this.calculate_weights()
+ 
+       geometry_data.setAttribute('skinIndex', new Uint16BufferAttribute(final_skin_indices, 4))
+       geometry_data.setAttribute('skinWeight', new Float32BufferAttribute(final_skin_weights, 4))

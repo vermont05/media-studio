@@ -1,0 +1,36 @@
+{
+  "id": "swap",
+  "title": "Swap",
+  "icon": "\u21c4",
+  "order": 7,
+  "ui": "ui.js",
+  "needs": {
+    "backends": [
+      "cuda"
+    ],
+    "paths": [
+      "${workers}",
+      "${wangp}"
+    ]
+  },
+  "models": [],
+  "actions": [
+    {
+      "id": "swap",
+      "label": "Swap the character",
+      "input_kinds": [
+        "video",
+        "image"
+      ],
+      "output_kind": "video"
+    }
+  ],
+  "steps": {
+    "swap": [
+      "mask",
+      "load",
+      "swap",
+      "compare"
+    ]
+  }
+}

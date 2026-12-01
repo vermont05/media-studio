@@ -1,0 +1,415 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rig Markers</title>
+<!-- The same three.js the Animate panel uses (site root paths; this page sits in /static/). -->
+<script src="/static/vendor/three.min.js"></script>
+<script src="/static/vendor/OrbitControls.js"></script>
+<script src="/static/vendor/GLTFLoader.js"></script>
+<script src="/static/vendor/RoomEnvironment.js"></script>
+<style>
+:root {
+  --bg: #eef1f4; --panel: #e2e7ec; --stage: #f5f5f5; --fg: #1c2733; --muted: #566473; --line: #bcc6d0; --accent: #2f5597;
+  --on-accent: #fff; --good: #2c7a4b; --bad: #a33a2a;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --bg: #141a21; --panel: #1d252e; --stage: #27313c; --fg: #e6ebf0; --muted: #9dabb9; --line: #36434f;
+    --accent: #8fb0e6; --on-accent: #10161c; --good: #74c796; --bad: #e08070; color-scheme: dark; }
+}
+body { margin: 0; background: var(--bg); color: var(--fg); font: 400 15px/1.5 system-ui, sans-serif; padding: 16px; }
+h1 { font-size: 1.2rem; margin: 0 0 4px; }
+.muted { color: var(--muted); }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 16px; align-items: start; margin-top: 12px; }
+@media (max-width: 760px) { .layout { grid-template-columns: 1fr; } }
+.stage { position: relative; background: var(--stage); border: 1px solid var(--line); border-radius: 8px; overflow: hidden;
+  touch-action: none; user-select: none; width: 100%; height: min(62vh, 640px); min-height: 300px; cursor: grab; }
+.stage.dragging { cursor: grabbing; }
+.stage canvas { display: block; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px; display: grid; gap: 10px; }
+.panel ul { margin: 0; padding-left: 18px; }
+button { font: inherit; padding: 7px 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); cursor: pointer; }
+button.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 600; }
+button:disabled { opacity: .55; cursor: default; }
+button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.row { display: flex; gap: 6px; flex-wrap: wrap; }
+.status { min-height: 1.5em; }
+.status.good { color: var(--good); } .status.bad { color: var(--bad); }
+.key { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+</style>
+</head>
+<body>
+<h1>Place rig markers</h1>
+<div class="muted" id="what">Loading…</div>
+<div class="layout">
+  <div class="stage" id="stage"></div>
+  <div class="panel">
+    <div>View:
+      <div class="row" style="margin-top:6px">
+        <button type="button" data-view="front" aria-pressed="true" title="The character's face, toward you">Front</button>
+        <button type="button" data-view="side" title="The character's own left side">Side</button>
+        <button type="button" data-view="back" title="The character's back">Back</button>
+      </div>
+      <span class="muted" style="font-size:.85rem">Drag to turn the model, scroll/pinch to zoom. A marker drags in the plane facing you.</span></div>
+    <div><b>Is it facing you?</b> The character must face the Front (you see its face). If not, turn it first:
+      <div class="row" style="margin-top:6px">
+        <button type="button" data-turn="270" title="Turn a quarter to the left">⟲ 90°</button>
+        <button type="button" data-turn="180">Turn around 180°</button>
+        <button type="button" data-turn="90" title="Turn a quarter to the right">⟳ 90°</button>
+      </div></div>
+    <div>Drag each marker onto the joint on the model itself, like Mixamo. <b>Left and right are the character's own</b>: its left is on <i>your</i> right.</div>
+    <ul id="legend"></ul>
+    <label><input type="checkbox" id="symmetry" checked> Symmetry (move one side, the other mirrors)</label>
+    <div class="row">
+      <button type="button" id="reset">Reset markers</button>
+      <button type="button" class="primary" id="go">Rig with these markers</button>
+    </div>
+    <div class="row">
+      <button type="button" id="preview" hidden>Preview</button>
+      <button type="button" id="auto" title="Set the marker rig aside; the next rig uses the automatic one">Back to the auto-rig</button>
+    </div>
+    <div class="status" id="status"></div>
+    <div class="muted" style="font-size:.85rem">Parts no human joint explains (a tail, a fin) follow the hips. Rigging takes about half a minute. Then Preview to try clips; if it's wrong, move the markers and rig again.</div>
+  </div>
+</div>
+<script>
+const MARKERS = [
+  ["chin", "Chin", "#e6194b"], ["groin", "Groin", "#911eb4"],
+  ["LeftElbow", "L elbow", "#3cb44b"], ["RightElbow", "R elbow", "#4363d8"],
+  ["LeftWrist", "L wrist", "#3cb44b"], ["RightWrist", "R wrist", "#4363d8"],
+  ["LeftKnee", "L knee", "#3cb44b"], ["RightKnee", "R knee", "#4363d8"],
+];
+const MIRROR = { LeftElbow: "RightElbow", RightElbow: "LeftElbow", LeftWrist: "RightWrist", RightWrist: "LeftWrist", LeftKnee: "RightKnee", RightKnee: "LeftKnee" };
+const LINES = [["chin", "groin"], ["LeftElbow", "LeftWrist"], ["RightElbow", "RightWrist"], ["groin", "LeftKnee"], ["groin", "RightKnee"]];
+const params = new URLSearchParams(location.search);
+const run = params.get("run") || "", file = params.get("file") || "";
+const $ = (id) => document.getElementById(id);
+const stage = $("stage");
+let info = null, suggested = {}, points = {};   // key → model [x, y, z] (Y up; the character faces +Z; its left is +X)
+
+function centreX() { return (points.chin[0] + points.groin[0]) / 2; }   // the mirror line, in model x
+function setStatus(text, kind = "") { $("status").textContent = text; $("status").className = `status ${kind}`; }
+
+async function post(path, body) {
+  const response = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || data.error) throw new Error(data.error || `The app answered ${response.status}.`);
+  return data;
+}
+
+/* ---------- the 3D stage: the model itself, an orthographic camera, markers as spheres ---------- */
+
+let renderer = null, scene = null, camera = null, controls = null, pmrem = null, modelNode = null, markerGroup = null;
+let box = null, center = null, size = null, view = "front", baseH = 1, dragging = null;
+const meshes = {}, labels = {}, lineRefs = [];
+const raycaster = new THREE.Raycaster(), ndc = new THREE.Vector2();
+
+try {
+  renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.outputEncoding = THREE.sRGBEncoding;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  stage.append(renderer.domElement);
+  scene = new THREE.Scene();
+  pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new THREE.RoomEnvironment(), 0.04).texture;
+  const key = new THREE.DirectionalLight(0xffffff, 1.2);   // a key from above front-right, a soft fill behind-left
+  key.position.set(2, 3, 4);
+  const fill = new THREE.DirectionalLight(0xffffff, 0.4);
+  fill.position.set(-3, 2, -2.5);
+  scene.add(key, fill);
+  camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 100);
+  camera.minZoom = 0.15; camera.maxZoom = 12;
+  controls = new THREE.OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+  controls.enablePan = false;   // the model stays framed
+  controls.update();
+} catch {
+  $("what").textContent = "This browser could not start WebGL, which placing markers in 3D needs.";
+}
+function spin() { controls.update(); renderer.render(scene, camera); }
+
+function resize() {   // the canvas fills the stage box, then the model is re-fitted into it
+  const width = stage.clientWidth, height = stage.clientHeight;
+  if (!renderer || !width || !height) return;
+  renderer.setSize(width, height);
+  fitView();
+}
+const MARGIN = 1.12;   // breathing room around the model in every view
+function stopInertia() {   // controls keep easing after a drag; a fresh frame must not inherit that drift
+  if (!controls) return;
+  controls.enableDamping = false;
+  controls.update();       // with damping off, update() applies what is left over and clears it
+  controls.enableDamping = true;
+}
+function fitView() {   // centred on the model's bounding-box middle, showing all of it (labels included)
+  if (!size || !camera || !renderer) return;
+  stopInertia();
+  const width = renderer.domElement.clientWidth || stage.clientWidth;   // the box the projection maps onto
+  const height = renderer.domElement.clientHeight || stage.clientHeight;
+  if (!width || !height) return;
+  const aspect = width / height;
+  const axis = view === "side" ? 2 : 0;   // screen-x runs along world z in Side, along world x in Front/Back
+  const acrossName = axis === 0 ? "x" : "z";
+  let across = size[acrossName] / 2, tall = size.y / 2;   // half-extents measured from the model's middle
+  for (const [key, sprite] of Object.entries(labels)) {   // give the labels and dots room, so they don't crop
+    const at = sprite.position, dot = meshes[key].position;
+    across = Math.max(across, Math.abs(at.getComponent(axis) - center.getComponent(axis)) + sprite.scale.x / 2,
+                      Math.abs(dot.getComponent(axis) - center.getComponent(axis)));
+    tall = Math.max(tall, Math.abs(at.y - center.y) + sprite.scale.y / 2, Math.abs(dot.y - center.y));
+  }
+  const h = Math.max(tall, across / aspect) * MARGIN * 2;   // world units shown top to bottom at zoom 1
+  camera.left = -h * aspect / 2; camera.right = h * aspect / 2;
+  camera.top = h / 2; camera.bottom = -h / 2;
+  camera.zoom = 1;   // the frustum carries the fit; the wheel then zooms from it, inside controls' limits
+  baseH = h;
+  controls.target.copy(center);   // the model's middle sits on the camera axis: that is what centres it
+  camera.updateProjectionMatrix();
+  camera.updateMatrixWorld();
+}
+function setView(name) {
+  view = name;
+  stopInertia();   // drop the last drag's inertia before placing the camera, so the fit is the view the user gets
+  const d = Math.max(size.y * 2, size.x, size.z) * 2;   // orthographic: distance is only a framing detail
+  const place = { front: [center.x, center.y, center.z + d], side: [center.x + d, center.y, center.z],
+                  back: [center.x, center.y, center.z - d] }[name];
+  camera.position.set(...place);
+  camera.up.set(0, 1, 0);
+  controls.target.copy(center);
+  fitView();
+  camera.updateMatrixWorld();   // keep projection/picking exact even between rendered frames
+  for (const b of stage.parentNode.querySelectorAll("[data-view]")) b.setAttribute("aria-pressed", String(b.dataset.view === name));
+}
+
+const markerPos = (key) => new THREE.Vector3(points[key][0], points[key][1], points[key][2]);
+
+function labelSprite(label, colour) {   // a canvas label on a sprite: always readable, always facing the camera
+  const pad = 10, font = '600 28px system-ui, sans-serif';
+  const canvas = document.createElement("canvas"), probe = canvas.getContext("2d");
+  probe.font = font;
+  const text = probe.measureText(label).width;
+  canvas.width = Math.ceil(text + pad * 2); canvas.height = 44;
+  probe.font = font; probe.textBaseline = "middle";
+  probe.lineWidth = 8; probe.strokeStyle = "#fff"; probe.strokeText(label, pad, 22);
+  probe.fillStyle = colour; probe.fillText(label, pad, 22);
+  const texture = new THREE.CanvasTexture(canvas);
+  const material = new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false });
+  const sprite = new THREE.Sprite(material);
+  sprite.scale.set(canvas.width / canvas.height, 1, 1);   // multiplied by the marker radius when the markers are built
+  sprite.renderOrder = 10;
+  return sprite;
+}
+
+function buildMarkers() {
+  disposeMarkers();
+  markerGroup = new THREE.Group();
+  scene.add(markerGroup);
+  const r = Math.max(size.y * 0.018, 0.02);
+  const geometry = new THREE.SphereGeometry(r, 20, 12);
+  for (const [key, label, colour] of MARKERS) {
+    const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color: colour, depthTest: false }));
+    mesh.renderOrder = 9;
+    mesh.userData.key = key;
+    markerGroup.add(mesh);
+    meshes[key] = mesh;
+    const sprite = labelSprite(label, colour);
+    const worldH = Math.max(size.y * 0.05, 0.05);
+    sprite.scale.multiplyScalar(worldH);
+    sprite.userData.offsetX = r + sprite.scale.x / 2 + 0.01;
+    markerGroup.add(sprite);
+    labels[key] = sprite;
+  }
+  for (const [a, b] of LINES) {
+    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([markerPos(a), markerPos(b)]),
+      new THREE.LineBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35 }));
+    markerGroup.add(line);
+    lineRefs.push([line, a, b]);
+  }
+  positionMarkers();
+}
+function positionMarkers() {
+  for (const [key, mesh] of Object.entries(meshes)) {
+    const p = markerPos(key);
+    mesh.position.copy(p);
+    labels[key].position.set(p.x + labels[key].userData.offsetX, p.y, p.z);
+  }
+  for (const [line, a, b] of lineRefs) line.geometry.setFromPoints([markerPos(a), markerPos(b)]);
+}
+function disposeMarkers() {
+  if (!markerGroup) return;
+  markerGroup.traverse((o) => {
+    if (o.geometry) o.geometry.dispose();
+    if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); }
+  });
+  scene.remove(markerGroup);
+  markerGroup = null;
+  for (const key of Object.keys(meshes)) delete meshes[key];
+  for (const key of Object.keys(labels)) delete labels[key];
+  lineRefs.length = 0;
+}
+
+/* ---------- dragging: a marker moves in the plane facing the camera through its current position ---------- */
+
+function pointerNdc(event) {
+  camera.updateMatrixWorld();   // so picking never trails the camera by a rendered frame
+  const rect = renderer.domElement.getBoundingClientRect();
+  ndc.set((event.clientX - rect.left) / rect.width * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
+  raycaster.setFromCamera(ndc, camera);
+}
+if (renderer) {
+  renderer.domElement.addEventListener("pointerdown", (event) => {
+    pointerNdc(event);
+    const hit = raycaster.intersectObjects(Object.values(meshes))[0];
+    if (!hit) return;
+    event.preventDefault();
+    dragging = hit.object.userData.key;
+    controls.enabled = false;
+    stage.classList.add("dragging");
+  });
+}
+window.addEventListener("pointermove", (event) => {
+  if (!dragging) return;
+  pointerNdc(event);
+  const normal = camera.getWorldDirection(new THREE.Vector3());
+  const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(normal, markerPos(dragging));
+  const at = new THREE.Vector3();
+  if (!raycaster.ray.intersectPlane(plane, at)) return;
+  points[dragging] = [at.x, at.y, at.z];
+  if ($("symmetry").checked && MIRROR[dragging]) {
+    const other = MIRROR[dragging];
+    points[other] = [2 * centreX() - at.x, points[other][1], points[other][2]];
+  }
+  positionMarkers();
+});
+window.addEventListener("pointerup", () => {
+  if (!dragging) return;
+  dragging = null;
+  controls.enabled = true;
+  stage.classList.remove("dragging");
+});
+// Where a marker sits on the screen right now — the click-through tests click through this.
+window.__markerScreen = (key) => {
+  if (!renderer || !meshes[key]) return null;
+  camera.updateMatrixWorld();
+  const p = markerPos(key).project(camera);
+  const rect = renderer.domElement.getBoundingClientRect();
+  return { x: rect.left + (p.x + 1) / 2 * rect.width, y: rect.top + (1 - p.y) / 2 * rect.height };
+};
+window.__markerState = () => ({ points, suggested, view, ready: !!size, dragging });
+window.__markerCam = () => camera && ({ pos: camera.position.toArray(), target: controls.target.toArray(),
+  zoom: camera.zoom, lr: [camera.left, camera.right], tb: [camera.top, camera.bottom], up: camera.up.toArray(),
+  quat: camera.quaternion.toArray(), mw: camera.matrixWorld.toArray().slice(12) });
+window.__markerNdc = (key) => {
+  const ndc = () => new THREE.Vector3(...points[key]).project(camera).toArray();
+  const before = ndc();
+  camera.updateMatrixWorld();
+  return { before, after: ndc() };
+};
+// Where the model's bounding box lands on the canvas right now — the framing tests measure this.
+window.__markerFrame = () => {
+  if (!renderer || !box) return null;
+  camera.updateMatrixWorld();
+  const rect = renderer.domElement.getBoundingClientRect();
+  const lo = [box.min.x, box.min.y, box.min.z], hi = [box.max.x, box.max.y, box.max.z];
+  const corner = new THREE.Vector3();
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const [ax, ay, az] of [[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0], [0, 0, 1], [1, 0, 1], [0, 1, 1], [1, 1, 1]]) {
+    corner.set(ax ? hi[0] : lo[0], ay ? hi[1] : lo[1], az ? hi[2] : lo[2]).project(camera);
+    const x = (corner.x + 1) / 2 * rect.width, y = (1 - corner.y) / 2 * rect.height;
+    x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+  }
+  return { box: { x0, x1, y0, y1 }, canvas: { w: rect.width, h: rect.height },
+           centre: { x: (x0 + x1) / 2, y: (y0 + y1) / 2 }, canvasCentre: { x: rect.width / 2, y: rect.height / 2 } };
+};
+
+/* ---------- buttons ---------- */
+
+for (const button of document.querySelectorAll("[data-view]")) {
+  button.addEventListener("click", () => { if (size) setView(button.dataset.view); });
+}
+$("reset").addEventListener("click", () => { points = structuredClone(suggested); positionMarkers(); fitView(); });
+$("go").addEventListener("click", async () => {
+  $("go").disabled = $("auto").disabled = true;
+  setStatus("Rigging… (about half a minute)");
+  try {
+    const markers = {};
+    for (const [key] of MARKERS) markers[key] = [points[key][0], points[key][1]];   // model x,y; the server computes depth
+    await post("/api/rig-markers", { run, file, markers });
+    $("preview").hidden = false;
+    setStatus("Rigged from your markers. Preview the model dancing, and rig again if a joint is off.", "good");
+  } catch (error) { setStatus(error.message, "bad"); }
+  $("go").disabled = $("auto").disabled = false;
+});
+$("preview").addEventListener("click", () => {
+  window.open(`/static/animate-test.html?run=${encodeURIComponent(run)}&file=${encodeURIComponent(file)}`, "_blank", "noopener");
+});
+$("auto").addEventListener("click", async () => {
+  if (!confirm("Set the marker rig aside and go back to the automatic rig?")) return;
+  try { await post("/api/rig-reset", { run, file }); setStatus("Back to the auto-rig: the next rig request predicts the joints again.", "good"); }
+  catch (error) { setStatus(error.message, "bad"); }
+});
+
+for (const button of document.querySelectorAll("[data-turn]")) {
+  button.addEventListener("click", async () => {
+    document.querySelectorAll("[data-turn], #go, #auto").forEach((b) => { b.disabled = true; });
+    setStatus("Turning the model…");
+    try {
+      await post("/api/turn-model", { run, file, degrees: Number(button.dataset.turn) });
+      setStatus("Turned — loading the model…");
+      await load(true);
+      setStatus("Turned. Its old rig was set aside; place the markers and rig it again.", "good");
+    } catch (error) { setStatus(error.message, "bad"); }
+    document.querySelectorAll("[data-turn], #go, #auto").forEach((b) => { b.disabled = false; });
+  });
+}
+
+/* ---------- loading: the joint guess (?json=1) and the model itself ---------- */
+
+async function loadModel() {
+  const gltf = await new THREE.GLTFLoader().loadAsync(`/runs/${encodeURIComponent(run)}/${encodeURIComponent(file)}?t=${Date.now()}`);
+  if (modelNode) {   // a turned model replaces its picture: hand the old one's GPU memory back
+    modelNode.traverse((o) => {
+      if (o.geometry) o.geometry.dispose();
+      const materials = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
+      for (const material of materials) {
+        for (const value of Object.values(material)) if (value && value.isTexture) value.dispose();
+        material.dispose();
+      }
+    });
+    scene.remove(modelNode);
+  }
+  modelNode = gltf.scene;
+  scene.add(modelNode);
+  box = new THREE.Box3().setFromObject(modelNode);
+  center = box.getCenter(new THREE.Vector3());
+  size = box.getSize(new THREE.Vector3());
+  camera.near = 0.01; camera.far = Math.max(100, size.y * 10);
+  setView("front");
+  buildMarkers();
+  renderer.setAnimationLoop(spin);   // starts once, with the first model
+}
+async function load(fresh) {
+  const response = await fetch(`/api/front-view/${encodeURIComponent(run)}/${encodeURIComponent(file)}?json=1&t=${Date.now()}`);
+  info = await response.json();
+  if (!response.ok || info.error) throw new Error(info.error || `The app answered ${response.status}.`);
+  suggested = info.suggest;
+  const z = (info.bounds[0][2] + info.bounds[1][2]) / 2;   // the depth the joints start at (the body's middle)
+  suggested = Object.fromEntries(Object.entries(suggested).map(([key, [x, y]]) => [key, [x, y, z]]));
+  points = structuredClone(suggested);
+  await loadModel();
+}
+
+(async () => {
+  if (!run || !file) { $("what").textContent = "Open this page from a model (it needs ?run= and file=)."; return; }
+  $("what").textContent = `${run} · ${file} — loading the model (the first front view takes a few seconds)…`;
+  new ResizeObserver(resize).observe(stage);
+  $("legend").replaceChildren(...MARKERS.filter(([k]) => !k.startsWith("Right")).map(([k, label, colour]) => {
+    const li = document.createElement("li"); li.innerHTML = `<span class="key" style="background:${colour}"></span>`;
+    li.append(k === "chin" ? "Chin: bottom of the jaw" : k === "groin" ? "Groin: where the legs meet"
+      : `${label.replace("L ", "")}s: green = character's left, blue = right`); return li; }));
+  try { await load(false); } catch (error) { $("what").textContent = error.message; return; }
+  $("what").textContent = `${run} · ${file}`;
+})();
+</script>
+</body>
+</html>

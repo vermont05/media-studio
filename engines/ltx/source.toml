@@ -1,0 +1,6 @@
+# LTX-2 official pipeline: video on the 16 GB card only (env/5060ti.toml). 8 GB cards run LTX as a Q4 GGUF inside WanGP.
+[upstream]
+repo   = "https://github.com/Lightricks/LTX-2.git"
+branch = "main"
+commit = "e98f6d9"
+python = "3.14"

@@ -1,0 +1,63 @@
+{
+  "id": "image",
+  "title": "Image",
+  "icon": "\u25a6",
+  "order": 5,
+  "ui": "ui.js",
+  "needs": {
+    "backends": [
+      "cuda"
+    ]
+  },
+  "models": [
+    {
+      "id": "z_image_twinflow_turbo",
+      "title": "Fast",
+      "runtime": "wangp",
+      "vram_gb": 8,
+      "ram_gb": 12
+    },
+    {
+      "id": "qwen_image_21_turbo_7B",
+      "title": "Quality",
+      "runtime": "wangp",
+      "vram_gb": 12,
+      "ram_gb": 16
+    },
+    {
+      "id": "qwen_image_edit_plus_20B",
+      "title": "Edit",
+      "runtime": "wangp",
+      "vram_gb": 14,
+      "ram_gb": 20
+    }
+  ],
+  "actions": [
+    {
+      "id": "generate",
+      "label": "Generate",
+      "input_kinds": [],
+      "output_kind": "image"
+    },
+    {
+      "id": "edit",
+      "label": "Edit image",
+      "input_kinds": [
+        "image"
+      ],
+      "output_kind": "image"
+    }
+  ],
+  "steps": {
+    "generate": [
+      "Load model",
+      "Generate",
+      "Save"
+    ],
+    "edit": [
+      "Load model",
+      "Generate",
+      "Save"
+    ]
+  }
+}

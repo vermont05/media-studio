@@ -1,0 +1,18 @@
+# Characters (the turnaround pipeline): sheet/picture -> A-pose -> 3D -> rig -> Mixamo clips.
+# The pipeline code is in workers/. It drives the other engines' venvs plus these:
+[make_it_animatable]   # learned skinning weights (rigging)
+repo   = "https://github.com/jasongzy/Make-It-Animatable.git"
+commit = "8fb51382ff6da556cdb95cc03a48200603f3a493"
+python = "3.11"
+
+[pytorch3d]
+repo   = "https://github.com/facebookresearch/pytorch3d.git"
+commit = "75ebeeaea0908c5527e7b1e305fbc7681382db47"
+
+[mesh2motion]          # the base human skeleton model (static/assets/human/model.glb)
+repo   = "https://github.com/Mesh2Motion/mesh2motion-app.git"
+commit = "fd9fdeb2ba214d210e8e4f28015c2a3c06cd8f5b"
+
+# Not on GitHub (licences): copied by hand, see README.md
+#   MANO hand model  -> ~/.local/share/media-studio/mano/  (register at mano.is.tue.mpg.de, non-commercial)
+#   Mixamo clips     -> ~/.local/share/media-studio/mixamo/ (private library)

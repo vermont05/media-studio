@@ -1,0 +1,53 @@
+{
+  "id": "music",
+  "title": "Music",
+  "icon": "\u266a",
+  "order": 4,
+  "ui": "ui.js",
+  "needs": {
+    "backends": [
+      "cuda"
+    ]
+  },
+  "models": [
+    {
+      "id": "ace_step_v1_5_turbo_lm_1_7b",
+      "title": "ACE-Step 1.5 Turbo",
+      "runtime": "wangp",
+      "vram_gb": 6,
+      "ram_gb": 10
+    }
+  ],
+  "actions": [
+    {
+      "id": "song",
+      "label": "Write a song",
+      "input_kinds": [],
+      "output_kind": "audio"
+    },
+    {
+      "id": "cover",
+      "label": "Cover this audio",
+      "input_kinds": [
+        "audio"
+      ],
+      "output_kind": "audio"
+    }
+  ],
+  "steps": {
+    "song": [
+      "Write lyrics",
+      "Load model",
+      "Take 1",
+      "Take 2",
+      "Save"
+    ],
+    "cover": [
+      "Write lyrics",
+      "Load model",
+      "Take 1",
+      "Take 2",
+      "Save"
+    ]
+  }
+}

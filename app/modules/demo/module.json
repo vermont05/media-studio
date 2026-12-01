@@ -1,0 +1,67 @@
+{
+  "id": "demo",
+  "title": "Demo",
+  "icon": "\u25c7",
+  "order": 10,
+  "ui": "ui.js",
+  "needs": {
+    "backends": [
+      "cuda",
+      "rocm",
+      "cpu"
+    ]
+  },
+  "models": [
+    {
+      "id": "demo-model",
+      "runtime": "fake",
+      "vram_gb": 4,
+      "ram_gb": 8
+    }
+  ],
+  "actions": [
+    {
+      "id": "make_text",
+      "label": "Make text",
+      "input_kinds": [
+        "image",
+        "text",
+        "file"
+      ],
+      "output_kind": "text"
+    },
+    {
+      "id": "make_text_ask",
+      "label": "Make text, then ask",
+      "input_kinds": [
+        "image",
+        "text",
+        "file"
+      ],
+      "output_kind": "text"
+    },
+    {
+      "id": "make_text_done",
+      "label": "Finish after the review",
+      "input_kinds": [],
+      "output_kind": "text"
+    }
+  ],
+  "steps": {
+    "make_text": [
+      "Load model",
+      "Generate",
+      "Save"
+    ],
+    "make_text_ask": [
+      "Load model",
+      "Generate",
+      "Save",
+      "Review"
+    ],
+    "make_text_done": [
+      "Save"
+    ]
+  },
+  "nav": false
+}

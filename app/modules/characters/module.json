@@ -1,0 +1,122 @@
+{
+  "id": "characters",
+  "title": "Characters",
+  "icon": "\u263a",
+  "order": 8,
+  "ui": "ui.js",
+  "needs": {
+    "backends": [
+      "cuda"
+    ],
+    "services": [
+      "turnaround"
+    ]
+  },
+  "models": [],
+  "actions": [
+    {
+      "id": "from_sheet",
+      "label": "Make a character from this sheet",
+      "input_kinds": [
+        "image"
+      ],
+      "output_kind": "mesh"
+    },
+    {
+      "id": "analyze",
+      "label": "Read this picture's views",
+      "input_kinds": [
+        "image"
+      ],
+      "output_kind": "none"
+    },
+    {
+      "id": "redraw",
+      "label": "Redraw this picture in an A-pose",
+      "input_kinds": [
+        "image"
+      ],
+      "output_kind": "image"
+    },
+    {
+      "id": "after_pose_review",
+      "label": "Answer the pose review",
+      "input_kinds": [],
+      "output_kind": "mesh"
+    },
+    {
+      "id": "autorig",
+      "label": "Rig this model (starter animations)",
+      "input_kinds": [
+        "mesh"
+      ],
+      "output_kind": "mesh"
+    },
+    {
+      "id": "rig_markers",
+      "label": "Rig this model from my points",
+      "input_kinds": [
+        "mesh"
+      ],
+      "output_kind": "mesh"
+    },
+    {
+      "id": "export_clips",
+      "label": "Bake Mixamo clips into this rig",
+      "input_kinds": [
+        "mesh"
+      ],
+      "output_kind": "mesh"
+    }
+  ],
+  "steps": {
+    "from_sheet": [
+      "Send sheet",
+      "Queue run",
+      "Draw A-pose",
+      "Review A-pose",
+      "Shape",
+      "Paint",
+      "Hands",
+      "Rig",
+      "Import"
+    ],
+    "after_pose_review": [
+      "Answer review",
+      "Shape",
+      "Paint",
+      "Hands",
+      "Rig",
+      "Import"
+    ],
+    "analyze": [
+      "Send picture",
+      "Read views"
+    ],
+    "redraw": [
+      "Send picture",
+      "Queue run",
+      "Draw A-pose",
+      "Import"
+    ],
+    "autorig": [
+      "Rig",
+      "Import"
+    ],
+    "rig_markers": [
+      "Send markers",
+      "Build rig",
+      "Import"
+    ],
+    "export_clips": [
+      "Send clips",
+      "Bake clips",
+      "Import"
+    ]
+  },
+  "nav": {
+    "tab": "mesh",
+    "tabTitle": "Mesh",
+    "tabIcon": "\u2b21"
+  }
+}

@@ -1,0 +1,30 @@
+# RTX 5060 Ti, 16 GB, CUDA (lianli): the best quality everywhere.
+# Loaded under the box's studio.toml (env = "5060ti"); any key here can be overridden there.
+
+min_free_vram_mib = 8000      # a one-shot job (video, swap, 3D) won't start with less free VRAM than this
+idle_unload_seconds = 600
+
+[runtimes.wangp]
+profile = 4                   # WanGP memory profile: weights pinned in RAM, streamed to the 16 GB card
+
+[runtimes.ltx]                # the official LTX-2 pipeline (engines/ltx), video only
+offload = "disk"              # cpu = weights in RAM, disk = streamed from NVMe (~5 GB RAM)
+quant = "fp8-cast"
+transformer = "bf16"          # "bf16" (42 GB file) or "nvfp4" (18.7 GB, Blackwell FP4 kernels)
+
+[video]
+engine = "ltx"                # official pipeline, 1280x704; ~205 s for a 5 s clip from a picture
+
+[swap]                        # Wan2.2 Animate 14B replace: 2 s clip in ~428 s
+size = "832x480"
+steps = 20
+lora = ""
+profile = 4
+
+[characters]                  # the characters app (engines/characters), started with these settings
+pixal3d_resolution = 1024
+min_free_vram_mib = 8000
+
+[install]
+backend = "cuda"
+engines = ["wangp", "hunyuan3d", "ltx", "pixal3d", "characters"]

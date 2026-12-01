@@ -1,0 +1,34 @@
+{
+  "id": "scenes",
+  "title": "Scenes",
+  "icon": "\u26e9",
+  "order": 90,
+  "ui": "ui.js",
+  "core": true,
+  "needs": {
+    "backends": [
+      "cuda",
+      "rocm",
+      "cpu"
+    ]
+  },
+  "models": [],
+  "actions": [
+    {
+      "id": "export",
+      "label": "Export scene",
+      "input_kinds": [
+        "video"
+      ],
+      "output_kind": "video"
+    }
+  ],
+  "steps": {
+    "export": [
+      "Collect clips",
+      "Encode",
+      "Save"
+    ]
+  },
+  "nav": false
+}

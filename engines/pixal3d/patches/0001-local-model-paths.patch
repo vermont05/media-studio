@@ -1,0 +1,21 @@
+diff --git a/inference.py b/inference.py
+index 1f7f5ac..065b243 100644
+--- a/inference.py
++++ b/inference.py
+@@ -58,6 +58,8 @@ IMAGE_COND_CONFIGS = {
+ 
+ def build_image_cond_model(config: dict):
+     from pixal3d.trainers.flow_matching.mixins.image_conditioned_proj import DinoV3ProjFeatureExtractor
++    if os.environ.get("PIXAL_DINO_PATH"):
++        config = {**config, "model_name": os.environ["PIXAL_DINO_PATH"]}
+     model = DinoV3ProjFeatureExtractor(**config)
+     model.eval()
+     return model
+@@ -65,6 +67,7 @@ def build_image_cond_model(config: dict):
+ 
+ def load_moge_model(device="cuda", model_name=MOGE_MODEL_NAME):
+     from moge.model.v2 import MoGeModel
++    model_name = os.environ.get("PIXAL_MOGE_PATH", model_name)
+     moge_model = MoGeModel.from_pretrained(model_name)
+     moge_model = moge_model.to(device)
+     moge_model.eval()

@@ -1,0 +1,31 @@
+# RTX 5060, 8 GB, CUDA (jonsbo).
+# Swap verified 2026-11-30 on lianli with VRAM held so only 7.5 GB was free: 2 s clip in 406 s, peak 4.7 GB.
+# Video settings are em680's 8 GB recipe on NVIDIA; not yet measured on a real 5060.
+
+min_free_vram_mib = 6500      # 8000 would block every video/swap/3D job on an 8 GB card
+idle_unload_seconds = 300
+
+[runtimes.wangp]
+profile = 5                   # streams more from RAM; the 14B models need it on 8 GB
+
+[video]
+engine = "wangp"              # LTX 22B distilled as a Q4 GGUF inside WanGP
+model = "ltx2_22B_distilled_gguf_q4_k_m"
+size = "832x480"
+steps = 8
+max_seconds = 8
+profile = 5
+
+[swap]
+size = "832x480"
+steps = 20
+lora = ""
+profile = 5
+
+[characters]
+pixal3d_resolution = 1024     # Pixal3D with low_vram; 1536 needs 16 GB
+min_free_vram_mib = 6500
+
+[install]
+backend = "cuda"
+engines = ["wangp", "hunyuan3d", "pixal3d", "characters"]   # no ltx: video runs inside WanGP

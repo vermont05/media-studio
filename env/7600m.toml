@@ -1,0 +1,42 @@
+# Radeon RX 7600M XT, 8 GB, ROCm (em680): lower resolution and fewer steps, plus em680's AMD kernel work.
+# Measured 2026-11-30 on em680 with nothing else holding RAM (stop the iGPU LLMs first):
+#   swap 2 s clip: 832x480/20 steps 2389 s -> 640x368/6 steps + lightx2v LoRA 470 s, quality close.
+#   video (LTX Q4 GGUF, 832x480, 7 s, 8 steps): 226-479 s.
+
+min_free_vram_mib = 6500
+idle_unload_seconds = 300
+
+[process_env]                 # for every engine process on this GPU
+ROCPROFILER_REGISTER_ENABLED = "0"        # otherwise an idle runtime thread spins a CPU core
+MIOPEN_FIND_MODE = "FAST"
+TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL = "1"   # memory-efficient SDPA (0.25 GB vs 17.9 GB on the math path)
+WGP_GGUF_LLAMACPP_CUDA = "1"              # native GGUF HIP kernels (engines/wangp/kernels-hip): LTX denoise 427 s -> 256 s
+WGP_GGUF_LLAMACPP_CUDA_LINEAR_MODE = "cublas"
+# Box-specific, set in that box's studio.toml [process_env] instead:
+#   ROCR_VISIBLE_DEVICES = "1"            # em680: the eGPU is device 1 (the 680M iGPU is 0)
+#   LTX_GEMMA_IGPU = "/path/gemma-3-12b-it-qat-Q4_0.gguf"   # Gemma text encoder on the iGPU: 250 s -> 80 s
+
+[runtimes.wangp]
+profile = 5
+
+[video]
+engine = "wangp"
+model = "ltx2_22B_distilled_gguf_q4_k_m"
+size = "832x480"
+steps = 8
+max_seconds = 8
+profile = 4                   # em680's video app runs profile 4 with 32 GB RAM
+
+[swap]
+size = "640x368"
+steps = 6
+lora = "lightx2v"             # step-distill LoRA: 6 steps instead of 20
+profile = 5
+
+[characters]
+pixal3d_resolution = 1024
+min_free_vram_mib = 6500
+
+[install]
+backend = "rocm"
+engines = ["wangp", "hunyuan3d", "pixal3d"]   # characters: no ROCm rig venvs yet (Make-It-Animatable, Blender)

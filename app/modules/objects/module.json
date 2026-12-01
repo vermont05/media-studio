@@ -1,0 +1,66 @@
+{
+  "id": "objects",
+  "title": "Objects",
+  "icon": "\u2b21",
+  "order": 9,
+  "ui": "ui.js",
+  "needs": {
+    "backends": [
+      "cuda"
+    ],
+    "paths": [
+      "${workers}",
+      "${wangp}",
+      "${hunyuan3d}"
+    ]
+  },
+  "models": [],
+  "actions": [
+    {
+      "id": "from_image",
+      "label": "Make 3D from this photo",
+      "input_kinds": [
+        "image"
+      ],
+      "output_kind": "mesh"
+    },
+    {
+      "id": "from_views",
+      "label": "Make 3D from views",
+      "input_kinds": [
+        "image"
+      ],
+      "output_kind": "mesh"
+    },
+    {
+      "id": "retexture",
+      "label": "Retexture this mesh",
+      "input_kinds": [
+        "mesh"
+      ],
+      "output_kind": "mesh"
+    }
+  ],
+  "steps": {
+    "from_image": [
+      "load",
+      "shape",
+      "texture",
+      "export"
+    ],
+    "from_views": [
+      "load",
+      "shape",
+      "texture",
+      "export"
+    ],
+    "retexture": [
+      "load",
+      "texture",
+      "export"
+    ]
+  },
+  "nav": {
+    "tab": "mesh"
+  }
+}

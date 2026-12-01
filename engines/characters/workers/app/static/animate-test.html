@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Animate panel test</title>
+<!-- The same scripts index.html loads (it uses paths relative to the site root; this page sits in /static/). -->
+<script src="/static/vendor/three.min.js"></script>
+<script src="/static/vendor/OrbitControls.js"></script>
+<script src="/static/vendor/RoomEnvironment.js"></script>
+<script src="/static/vendor/GLTFLoader.js"></script>
+<script src="/static/animate.js"></script>
+<style>
+body { margin: 24px auto 48px; max-width: 960px; padding: 0 16px; font: 16px/1.5 system-ui, sans-serif; }
+h1 { font-size: 1.4rem; margin: 0 0 4px; }
+p { margin: 0 0 18px; color: #566473; }
+code { font: .9em ui-monospace, monospace; background: rgba(128, 128, 128, .15); border-radius: 3px; padding: 1px 5px; }
+</style>
+</head>
+<body>
+<h1>Animate panel</h1>
+<p>Mounted below from <code>?run=&amp;file=</code>. Defaults to <code>goku-app-test</code> and <code>textured_hybrid.glb</code>. The first load can take about a minute.</p>
+<div id="host"></div>
+<script>
+const params = new URLSearchParams(location.search);
+AnimatePanel.mount(document.getElementById("host"), {
+  run: params.get("run") || "goku-app-test",
+  file: params.get("file") || "textured_hybrid.glb",
+});
+</script>
+</body>
+</html>

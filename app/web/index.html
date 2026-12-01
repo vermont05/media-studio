@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Media Studio</title>
+<link rel="stylesheet" href="/web/shell.css">
+<script src="/web/shell.js" defer></script>
+<script src="/web/view3d.js" defer></script>
+<script src="/web/animate.js" defer></script>
+<script src="/web/markdown.js" defer></script>
+<script src="/web/library.js" defer></script>
+<script src="/web/scenes.js" defer></script>
+<script src="/web/jobs.js" defer></script>
+<script src="/web/mesh.js" defer></script>
+<script src="/web/models.js" defer></script>
+</head>
+<body>
+<div id="app">
+  <nav id="nav" aria-label="Studio">
+    <span id="box-name">Media Studio</span>
+    <div id="nav-tabs">
+      <a class="nav-link" href="#library" id="nav-library" data-order="2">Library</a>
+      <a class="nav-link" href="#scenes" id="nav-scenes" data-order="90" data-nav="false" hidden>Scenes</a>
+      <div id="nav-modules"></div>
+    </div>
+    <button id="model-pill" type="button" title="Model residency: click for the models panel">idle</button>
+  </nav>
+  <main id="workspace" aria-label="Workspace"></main>
+  <aside id="detail" aria-label="Asset detail" hidden></aside>
+  <div id="jobs-tray" aria-label="Jobs"></div>
+</div>
+<script>
+window.addEventListener('DOMContentLoaded', () => { window.Studio.boot(); });
+</script>
+</body>
+</html>

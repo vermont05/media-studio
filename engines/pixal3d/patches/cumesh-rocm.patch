@@ -1,0 +1,93 @@
+diff --git a/setup.py b/setup.py
+index d37be48..d826263 100644
+--- a/setup.py
++++ b/setup.py
+@@ -52,8 +52,8 @@ setup(
+                 "src/ext.cpp",
+             ],
+             extra_compile_args={
+-                "cxx": ["-O3", "-std=c++20"],
+-                "nvcc": ["-O3","-std=c++20"] + cc_flag,
++                "cxx": ["-O3", "-std=c++20", "-isystem", "/home/vermont/opt/therock-10.1.0/install/include"],
++                "nvcc": ["-O3","-std=c++20", "-isystem", "/home/vermont/opt/therock-10.1.0/install/include"] + cc_flag,
+             }
+         ),
+         CUDAExtension(
+@@ -68,15 +68,10 @@ setup(
+                 os.path.join(ROOT, "third_party/cubvh/third_party/eigen"),
+             ],
+             extra_compile_args={
+-                "cxx": ["-O3", "-std=c++20"],
+-                "nvcc": ["-O3","-std=c++20"] + cc_flag + [
+-                    "--extended-lambda",
+-                    "--expt-relaxed-constexpr",
++                "cxx": ["-O3", "-std=c++20", "-isystem", "/home/vermont/opt/therock-10.1.0/install/include"],
++                "nvcc": ["-O3","-std=c++20", "-isystem", "/home/vermont/opt/therock-10.1.0/install/include"] + cc_flag + [
+                     # The following definitions must be undefined
+                     # since we need half-precision operation.
+-                    "-U__CUDA_NO_HALF_OPERATORS__",
+-                    "-U__CUDA_NO_HALF_CONVERSIONS__",
+-                    "-U__CUDA_NO_HALF2_OPERATORS__",
+                 ]
+             }
+         ),
+@@ -87,7 +82,7 @@ setup(
+                 'third_party/xatlas/binding.cpp',
+             ],
+             extra_compile_args={
+-                "cxx": ["-O3", "-std=c++20"],
++                "cxx": ["-O3", "-std=c++20", "-isystem", "/home/vermont/opt/therock-10.1.0/install/include"],
+             }
+         ),
+     ],
+diff --git a/src/clean_up.cu b/src/clean_up.cu
+index c223f56..16943d7 100644
+--- a/src/clean_up.cu
++++ b/src/clean_up.cu
+@@ -2,6 +2,12 @@
+ #include "dtypes.cuh"
+ #include "shared.h"
+ #include <cub/cub.cuh>
++#ifdef __HIP_PLATFORM_AMD__
++#include <rocprim/types/tuple.hpp>
++#define CUMESH_TUPLE rocprim::tuple
++#else
++#define CUMESH_TUPLE ::cuda::std::tuple
++#endif
+ 
+ 
+ namespace cumesh {
+@@ -229,9 +235,9 @@ static __global__ void select_first_in_each_group_kernel(
+ 
+ struct int3_decomposer
+ {
+-    __host__ __device__ ::cuda::std::tuple<int&, int&, int&> operator()(int3& key) const
++    __host__ __device__ CUMESH_TUPLE<int&, int&, int&> operator()(int3& key) const
+     {
+-        return {key.x, key.y, key.z};
++        return CUMESH_TUPLE<int&, int&, int&>(key.x, key.y, key.z);
+     }
+ };
+ 
+diff --git a/src/dtypes.cuh b/src/dtypes.cuh
+index bff560c..f951c39 100644
+--- a/src/dtypes.cuh
++++ b/src/dtypes.cuh
+@@ -13,7 +13,7 @@ namespace cumesh {
+ struct __align__(16) Vec3f {
+     float x, y, z;
+ 
+-    __device__ __forceinline__ Vec3f();
++    __host__ __device__ __forceinline__ Vec3f();
+     __device__ __forceinline__ Vec3f(float x, float y, float z);
+     __device__ __forceinline__ Vec3f(float3 v);
+     __device__ __forceinline__ Vec3f operator+(const Vec3f& o) const;
+@@ -55,7 +55,7 @@ struct __align__(16) QEM
+ };
+ 
+ 
+-__device__ __forceinline__ Vec3f::Vec3f() {
++__host__ __device__ __forceinline__ Vec3f::Vec3f() {
+     x = 0.0f;
+     y = 0.0f;
+     z = 0.0f;

@@ -1,0 +1,106 @@
+{
+  "id": "voice",
+  "title": "Voice",
+  "icon": "\u263a",
+  "order": 3,
+  "ui": "ui.js",
+  "needs": {
+    "backends": [
+      "cuda"
+    ]
+  },
+  "models": [
+    {
+      "id": "omnivoice",
+      "title": "OmniVoice",
+      "runtime": "wangp",
+      "vram_gb": 6,
+      "ram_gb": 10
+    },
+    {
+      "id": "qwen3_tts_voicedesign",
+      "title": "Qwen3-TTS design",
+      "runtime": "wangp",
+      "vram_gb": 5,
+      "ram_gb": 8
+    },
+    {
+      "id": "qwen3_tts_customvoice",
+      "title": "Qwen3-TTS preset",
+      "runtime": "wangp",
+      "vram_gb": 5,
+      "ram_gb": 8
+    },
+    {
+      "id": "qwen3_tts_base",
+      "title": "Qwen3-TTS clone",
+      "runtime": "wangp",
+      "vram_gb": 5,
+      "ram_gb": 8
+    },
+    {
+      "id": "chatterbox",
+      "title": "Chatterbox multilingual",
+      "runtime": "wangp",
+      "vram_gb": 4,
+      "ram_gb": 8
+    },
+    {
+      "id": "nemotron_transcribe",
+      "title": "Nemotron transcriber",
+      "runtime": "wangp",
+      "vram_gb": 24,
+      "ram_gb": 40
+    }
+  ],
+  "actions": [
+    {
+      "id": "speak",
+      "label": "Speak",
+      "input_kinds": [],
+      "output_kind": "audio"
+    },
+    {
+      "id": "clone_from",
+      "label": "Clone this voice",
+      "input_kinds": [
+        "audio"
+      ],
+      "output_kind": "audio"
+    },
+    {
+      "id": "transcribe",
+      "label": "Transcribe for a transcript",
+      "input_kinds": [
+        "audio",
+        "video"
+      ],
+      "output_kind": "text"
+    }
+  ],
+  "steps": {
+    "speak": [
+      "Load model",
+      "Speak take 1",
+      "Speak take 2",
+      "Speak take 3",
+      "Speak take 4",
+      "Post-process",
+      "Save"
+    ],
+    "clone_from": [
+      "Load model",
+      "Speak take 1",
+      "Speak take 2",
+      "Speak take 3",
+      "Speak take 4",
+      "Post-process",
+      "Save"
+    ],
+    "transcribe": [
+      "Load model",
+      "Transcribe",
+      "Save"
+    ]
+  }
+}

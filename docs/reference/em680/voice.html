@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<link rel="icon" href="data:,">
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Voice Studio</title>
+<style>
+  :root {
+    --bg: #0e1116; --panel: #161b22; --panel2: #1c232d; --border: #2a3340;
+    --text: #e6edf3; --muted: #8b98a7; --accent: #4f8cff; --good: #3fb950; --warn: #d29922; --bad: #f85149;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; overflow-x: hidden; }
+  .wrap { max-width: 1150px; margin: 0 auto; padding: 14px; }
+  header { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 6px 2px 12px; }
+  h1 { font-size: 20px; margin: 0; font-weight: 650; }
+  h1 .sub { color: var(--muted); font-weight: 400; font-size: 13px; }
+  #stat { margin-left: auto; font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--warn); display: inline-block; }
+  .dot.ok { background: var(--good); } .dot.bad { background: var(--bad); } .dot.busy { background: var(--accent); animation: pulse 1s infinite; }
+  @keyframes pulse { 50% { opacity: .35; } }
+  .grid { display: grid; grid-template-columns: 1fr; gap: 14px; }
+  @media (min-width: 900px) { .grid { grid-template-columns: 370px 1fr; align-items: start; } }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px; }
+  .card + .card { margin-top: 14px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); margin: 0 0 10px; font-weight: 600; }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
+  input[type=text], input[type=number], textarea, select {
+    width: 100%; background: var(--panel2); color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 8px 10px; font: inherit; }
+  textarea { resize: vertical; min-height: 150px; }
+  input:focus, textarea:focus, select:focus { outline: none; border-color: var(--accent); }
+  button { background: var(--panel2); color: var(--text); border: 1px solid var(--border); border-radius: 8px;
+    padding: 7px 12px; font: inherit; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  button.primary:disabled { opacity: .5; cursor: default; }
+  button.small { padding: 3px 8px; font-size: 12px; }
+  button.danger:hover { border-color: var(--bad); color: var(--bad); }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .row > * { flex: 1; min-width: 0; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .tabs { display: flex; gap: 4px; background: var(--panel2); border-radius: 9px; padding: 3px; margin-bottom: 4px; }
+  .tabs button { flex: 1; border: 0; background: transparent; color: var(--muted); }
+  .tabs button.on { background: var(--accent); color: #fff; }
+  #drop { border: 1.5px dashed var(--border); border-radius: 10px; padding: 14px; text-align: center; color: var(--muted); cursor: pointer; font-size: 13px; }
+  #drop.over { border-color: var(--accent); color: var(--text); }
+  .voice { border: 1px solid var(--border); border-radius: 10px; padding: 9px 10px; margin-top: 8px; cursor: pointer; background: var(--panel2); }
+  .voice.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+  .voice .nm { font-weight: 600; display: flex; gap: 6px; align-items: center; }
+  .voice .nm span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .voice .tx { color: var(--muted); font-size: 12px; margin-top: 3px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .voice audio { width: 100%; height: 32px; margin-top: 6px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 5px; }
+  .chip { font-size: 12px; padding: 3px 9px; border-radius: 99px; border: 1px solid var(--border); background: var(--panel2); cursor: pointer; color: var(--muted); }
+  .chip.on { border-color: var(--accent); color: var(--text); background: #1d2c47; }
+  .chipgrp { margin-top: 6px; } .chipgrp b { font-size: 11px; color: var(--muted); font-weight: 500; text-transform: uppercase; letter-spacing: .6px; display: block; margin-bottom: 3px; }
+  details summary { cursor: pointer; color: var(--muted); font-size: 13px; margin-top: 12px; }
+  .slider { display: flex; align-items: center; gap: 8px; }
+  .slider input[type=range] { flex: 1; accent-color: var(--accent); }
+  .slider output { width: 44px; text-align: right; font-variant-numeric: tabular-nums; font-size: 13px; }
+  .item { border-top: 1px solid var(--border); padding: 10px 0; }
+  .item:first-child { border-top: 0; }
+  .item .meta { font-size: 12px; color: var(--muted); display: flex; gap: 10px; flex-wrap: wrap; }
+  .item .txt { margin: 4px 0 6px; white-space: pre-wrap; word-break: break-word; font-size: 14px; }
+  .item audio { width: 100%; height: 36px; }
+  .item .acts { display: flex; gap: 6px; margin-top: 5px; flex-wrap: wrap; }
+  #err { color: var(--bad); font-size: 13px; margin-top: 8px; white-space: pre-wrap; }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .count { font-size: 12px; color: var(--muted); text-align: right; margin-top: 2px; }
+  .hidden { display: none !important; }
+  dialog { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 12px; width: min(520px, 92vw); }
+  dialog::backdrop { background: rgba(0,0,0,.6); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Voice Studio <span class="sub">OmniVoice · zero-shot TTS &amp; voice cloning · 600+ languages</span></h1>
+    <div id="stat"><span class="dot" id="dot"></span><span id="stxt">connecting…</span></div>
+  </header>
+
+  <div class="grid">
+    <!-- LEFT: voices -->
+    <div>
+      <div class="card">
+        <h2>Add a voice</h2>
+        <div id="drop">Drop an audio or video clip here, or click to pick one<br><span class="hint">3–10 s of clean speech works best (wav, mp3, m4a, mp4, …)</span></div>
+        <input type="file" id="file" accept="audio/*,video/*" class="hidden">
+        <div id="addform" class="hidden">
+          <audio id="preview" controls style="width:100%;margin-top:8px;height:34px"></audio>
+          <label>Name</label>
+          <input type="text" id="vname" placeholder="e.g. Narrator">
+          <div class="row">
+            <div><label>Cut from (s)</label><input type="number" id="vstart" min="0" step="0.1" value="0"></div>
+            <div><label>to (s, 0 = end)</label><input type="number" id="vend" min="0" step="0.1" value="0"></div>
+          </div>
+          <label>Transcript of the clip <span class="muted">(optional; blank = auto with Whisper)</span></label>
+          <textarea id="vtext" style="min-height:60px" placeholder="Exactly what is said in the clip. An accurate transcript gives a better clone."></textarea>
+          <div class="row" style="margin-top:10px">
+            <button id="vcancel">Cancel</button>
+            <button class="primary" id="vsave">Save voice</button>
+          </div>
+        </div>
+        <div class="row hidden" id="recrow" style="margin-top:8px"><button id="rec">● Record from mic</button></div>
+      </div>
+
+      <div class="card">
+        <h2>Voices</h2>
+        <div id="voices" class="muted">No saved voices yet.</div>
+      </div>
+    </div>
+
+    <!-- RIGHT: generate + history -->
+    <div>
+      <div class="card">
+        <div class="tabs" id="modes">
+          <button data-m="clone" class="on">Clone a voice</button>
+          <button data-m="design">Design a voice</button>
+          <button data-m="auto">Random voice</button>
+        </div>
+        <div class="hint" id="modehint"></div>
+
+        <label>Text</label>
+        <textarea id="text" placeholder="Type what the voice should say…"></textarea>
+        <div class="count" id="count">0 chars</div>
+        <div class="chipgrp"><b>Insert sound</b><div class="chips" id="tags"></div></div>
+
+        <div id="designbox">
+          <label id="instructlabel">Voice attributes</label>
+          <div id="attrs"></div>
+          <div class="hint" id="attrhint"></div>
+        </div>
+
+        <details>
+          <summary>Advanced</summary>
+          <label>Language</label>
+          <select id="lang"><option value="">Auto-detect</option></select>
+          <label>Quality steps</label>
+          <div class="slider"><input type="range" id="steps" min="8" max="64" step="4" value="32"><output id="stepsv">32</output></div>
+          <div class="hint">32 is the default; 16 is about twice as fast.</div>
+          <label>Guidance</label>
+          <div class="slider"><input type="range" id="guid" min="1" max="4" step="0.1" value="2"><output id="guidv">2.0</output></div>
+          <label>Speed</label>
+          <div class="slider"><input type="range" id="speed" min="0.6" max="1.6" step="0.05" value="1"><output id="speedv">1.00</output></div>
+          <div class="row">
+            <div><label>Fixed length (s, 0 = auto)</label><input type="number" id="dur" min="0" step="0.5" value="0"></div>
+            <div><label>Seed (-1 = random)</label><input type="number" id="seed" value="-1"></div>
+          </div>
+          <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="denoise" checked> Denoise output</label>
+        </details>
+
+        <div class="row" style="margin-top:14px">
+          <button class="primary" id="go" style="flex:1">Generate</button>
+          <input type="number" id="takes" min="1" max="8" value="1" title="Takes" style="flex:0 0 70px">
+          <span class="muted" style="flex:0 0 auto">takes</span>
+        </div>
+        <div id="err"></div>
+      </div>
+
+      <div class="card">
+        <div class="row" style="margin-bottom:4px"><h2 style="margin:0">History</h2><span style="flex:0"></span></div>
+        <div id="hist" class="muted">Nothing generated yet.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<dialog id="editdlg">
+  <h2>Edit voice</h2>
+  <label>Name</label><input type="text" id="ename">
+  <label>Transcript (fixing it re-encodes the voice)</label><textarea id="etext" style="min-height:80px"></textarea>
+  <div class="row" style="margin-top:12px"><button id="ecancel">Cancel</button><button class="primary" id="esave">Save</button></div>
+</dialog>
+
+<script>
+const $ = s => document.querySelector(s);
+const st = { mode: 'clone', voice: null, voices: [], attrs: new Set(), opts: null, file: null, busy: false };
+try { const s = JSON.parse(localStorage.getItem('vs') || '{}'); Object.assign(st, { mode: s.mode || 'clone', voice: s.voice || null }); } catch {}
+const save = () => { try { localStorage.setItem('vs', JSON.stringify({ mode: st.mode, voice: st.voice })); } catch {} };
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, opts);
+  if (!r.ok) { let m = r.statusText; try { const j = await r.json(); m = j.detail || m; } catch {} throw new Error(m); }
+  return r.json();
+}
+function form(o) { const f = new FormData(); for (const [k, v] of Object.entries(o)) f.append(k, v); return f; }
+
+// ---------- status
+async function poll() {
+  try {
+    const s = await api('/api/status');
+    const dot = $('#dot');
+    dot.className = 'dot ' + (s.error ? 'bad' : s.running ? 'busy' : s.ready ? 'ok' : '');
+    $('#stxt').textContent = s.error ? 'error: ' + s.error : s.running ? s.running + '…' : s.ready ? `ready · VRAM ${s.vram_used_mib ?? '?'} MiB` : 'loading model…';
+  } catch { $('#dot').className = 'dot bad'; $('#stxt').textContent = 'offline'; }
+}
+setInterval(poll, 2000); poll();
+
+// ---------- options
+async function loadOpts() {
+  st.opts = await api('/api/options');
+  const sel = $('#lang');
+  for (const l of st.opts.languages) { const o = document.createElement('option'); o.value = o.textContent = l; sel.appendChild(o); }
+  $('#tags').innerHTML = st.opts.tags.map(t => `<span class="chip" data-t="${t}">${t}</span>`).join('');
+  $('#tags').onclick = e => { const t = e.target.dataset.t; if (t) insertAt($('#text'), `[${t}]`); };
+  $('#attrs').innerHTML = Object.entries(st.opts.instruct).map(([g, vals]) =>
+    `<div class="chipgrp" data-grp="${g}"><b>${g}</b><div class="chips">${vals.map(v => `<span class="chip" data-g="${g}" data-v="${v}">${v.replace(' accent', '').replace(' pitch', '')}</span>`).join('')}</div></div>`).join('');
+  $('#attrs').onclick = e => {
+    const c = e.target.closest('.chip'); if (!c) return;
+    const g = c.dataset.g, v = c.dataset.v;
+    if (st.attrs.has(v)) st.attrs.delete(v);
+    else { for (const x of st.opts.instruct[g]) st.attrs.delete(x); st.attrs.add(v); }
+    $('#attrs').querySelectorAll('.chip').forEach(x => x.classList.toggle('on', st.attrs.has(x.dataset.v)));
+  };
+}
+function insertAt(ta, s) {
+  const a = ta.selectionStart ?? ta.value.length, b = ta.selectionEnd ?? a;
+  ta.value = ta.value.slice(0, a) + s + ta.value.slice(b); ta.focus(); ta.selectionStart = ta.selectionEnd = a + s.length; count();
+}
+
+// ---------- modes
+const hints = {
+  clone: 'Speaks in the selected saved voice — accent, timbre and delivery come from the reference clip.',
+  design: 'Builds a voice from attributes (gender, age, pitch, accent). No reference needed.',
+  auto: 'A random voice each take.',
+};
+function setMode(m) {
+  st.mode = m; save();
+  $('#modes').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.m === m));
+  $('#modehint').textContent = hints[m] + (m === 'clone' ? (cur() ? `  Voice: ${cur().name}` : '  Pick a voice on the left.') : '');
+  $('#designbox').classList.toggle('hidden', m === 'auto');
+  $('#instructlabel').textContent = m === 'clone' ? 'Optional attributes' : 'Voice attributes';
+  const ag = document.querySelector('[data-grp="accent"]'); if (ag) ag.classList.toggle('hidden', m === 'clone');
+  $('#attrhint').innerHTML = m === 'clone'
+    ? '<b>Accent comes from the reference clip</b>, so a clone keeps its accent. For a different accent: switch to <i>Design a voice</i>, pick the accent, generate until you like a take, then press <i>save as voice</i> on it in History.'
+    : 'Attributes work for English and Chinese text. Re-roll (or use several takes) until a voice fits, then <i>save as voice</i> to reuse it consistently. Some accents (e.g. Japanese) are weak here: for those, clone a real clip of someone with that accent, or design a voice speaking that language (e.g. Japanese text), <i>save as voice</i>, then clone it with English text.';
+}
+$('#modes').onclick = e => { if (e.target.dataset.m) setMode(e.target.dataset.m); };
+const cur = () => st.voices.find(v => v.id === st.voice);
+
+// ---------- voices
+async function loadVoices() {
+  st.voices = await api('/api/voices');
+  if (st.voice && !cur()) st.voice = null;
+  if (!st.voice && st.voices[0]) st.voice = st.voices[0].id;
+  const box = $('#voices');
+  if (!st.voices.length) { box.textContent = 'No saved voices yet. Add a clip above.'; setMode(st.mode); return; }
+  box.innerHTML = st.voices.map(v => `
+    <div class="voice ${v.id === st.voice ? 'sel' : ''}" data-id="${v.id}">
+      <div class="nm"><span>${esc(v.name)}</span><span class="muted" style="flex:0">${v.duration}s</span>
+        <button class="small" data-act="edit">edit</button><button class="small danger" data-act="del">✕</button></div>
+      <div class="tx" title="${esc(v.ref_text)}">${v.auto_text ? '🎧 ' : ''}${esc(v.ref_text)}</div>
+      <audio controls preload="none" src="/api/voices/${v.id}/ref.wav"></audio>
+    </div>`).join('');
+  setMode(st.mode);
+}
+$('#voices').onclick = async e => {
+  const el = e.target.closest('.voice'); if (!el) return;
+  const v = st.voices.find(x => x.id === el.dataset.id);
+  const act = e.target.dataset.act;
+  if (act === 'del') { if (confirm(`Delete voice "${v.name}"?`)) { await api('/api/voices/' + v.id, { method: 'DELETE' }); loadVoices(); } return; }
+  if (act === 'edit') { $('#ename').value = v.name; $('#etext').value = v.ref_text; $('#editdlg').dataset.id = v.id; $('#editdlg').showModal(); return; }
+  if (e.target.tagName === 'AUDIO') return;
+  st.voice = v.id; save(); setMode('clone');
+  document.querySelectorAll('.voice').forEach(x => x.classList.toggle('sel', x.dataset.id === v.id));
+};
+$('#ecancel').onclick = () => $('#editdlg').close();
+$('#esave').onclick = async () => {
+  const id = $('#editdlg').dataset.id; $('#esave').disabled = true;
+  try { await api('/api/voices/' + id, { method: 'POST', body: form({ name: $('#ename').value, ref_text: $('#etext').value }) }); $('#editdlg').close(); loadVoices(); }
+  catch (e) { alert(e.message); } finally { $('#esave').disabled = false; }
+};
+
+// add voice
+function pick(f) {
+  if (!f) return; st.file = f;
+  $('#preview').src = URL.createObjectURL(f);
+  $('#vname').value = f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').slice(0, 40);
+  $('#vstart').value = 0; $('#vend').value = 0; $('#vtext').value = '';
+  $('#addform').classList.remove('hidden'); $('#drop').classList.add('hidden');
+}
+function resetAdd() { st.file = null; $('#addform').classList.add('hidden'); $('#drop').classList.remove('hidden'); $('#file').value = ''; }
+$('#drop').onclick = () => $('#file').click();
+$('#file').onchange = e => pick(e.target.files[0]);
+['dragover', 'dragenter'].forEach(ev => $('#drop').addEventListener(ev, e => { e.preventDefault(); $('#drop').classList.add('over'); }));
+['dragleave', 'drop'].forEach(ev => $('#drop').addEventListener(ev, e => { e.preventDefault(); $('#drop').classList.remove('over'); }));
+$('#drop').addEventListener('drop', e => pick(e.dataTransfer.files[0]));
+$('#vcancel').onclick = resetAdd;
+$('#vsave').onclick = async () => {
+  const b = $('#vsave'); b.disabled = true; b.textContent = 'Encoding…';
+  try {
+    const v = await api('/api/voices', { method: 'POST', body: form({ name: $('#vname').value || 'voice', audio: st.file, ref_text: $('#vtext').value, start: $('#vstart').value || 0, end: $('#vend').value || 0 }) });
+    st.voice = v.id; save(); resetAdd(); await loadVoices(); setMode('clone');
+  } catch (e) { alert('Could not add voice: ' + e.message); }
+  finally { b.disabled = false; b.textContent = 'Save voice'; }
+};
+
+// mic recording (browsers allow it only on https or localhost)
+if (navigator.mediaDevices && window.MediaRecorder) {
+  $('#recrow').classList.remove('hidden');
+  let rec = null;
+  $('#rec').onclick = async () => {
+    if (rec) { rec.stop(); return; }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const chunks = []; rec = new MediaRecorder(stream);
+      rec.ondataavailable = e => chunks.push(e.data);
+      rec.onstop = () => { stream.getTracks().forEach(t => t.stop()); rec = null; $('#rec').textContent = '● Record from mic';
+        const b = new Blob(chunks, { type: chunks[0]?.type || 'audio/webm' }); pick(new File([b], 'my voice.webm', { type: b.type })); };
+      rec.start(); $('#rec').textContent = '■ Stop recording';
+    } catch (e) { alert('Microphone unavailable: ' + e.message); }
+  };
+}
+
+// ---------- generate
+function count() { const n = $('#text').value.length; $('#count').textContent = `${n} chars` + (n > 600 ? ' · long text is split into chunks automatically' : ''); }
+$('#text').oninput = count;
+for (const [id, d] of [['steps', 0], ['guid', 1], ['speed', 2]]) { const r = $('#' + id); r.oninput = () => $('#' + id + 'v').textContent = (+r.value).toFixed(d); }
+
+$('#go').onclick = async () => {
+  $('#err').textContent = '';
+  const text = $('#text').value.trim();
+  if (!text) { $('#err').textContent = 'Type some text first.'; return; }
+  if (st.mode === 'clone' && !st.voice) { $('#err').textContent = 'Add or pick a voice on the left (or switch to Design / Random).'; return; }
+  const takes = Math.max(1, Math.min(8, +$('#takes').value || 1));
+  const go = $('#go'); go.disabled = true;
+  let seed = +$('#seed').value;
+  try {
+    for (let i = 0; i < takes; i++) {
+      go.textContent = takes > 1 ? `Generating ${i + 1}/${takes}…` : 'Generating…';
+      const meta = await api('/api/generate', { method: 'POST', body: form({
+        text, mode: st.mode, voice_id: st.mode === 'clone' ? st.voice : '',
+        instruct: st.mode === 'auto' ? '' : [...st.attrs].filter(a => st.mode !== 'clone' || !a.endsWith(' accent')).join(', '), language: $('#lang').value,
+        num_step: $('#steps').value, guidance_scale: $('#guid').value, speed: $('#speed').value,
+        duration: $('#dur').value || 0, denoise: $('#denoise').checked, seed: seed >= 0 ? seed + i : -1 }) });
+      await loadHist(meta.id);
+    }
+  } catch (e) { $('#err').textContent = e.message; }
+  finally { go.disabled = false; go.textContent = 'Generate'; }
+};
+document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') $('#go').click(); });
+
+// ---------- history
+async function loadHist(autoplay) {
+  const items = await api('/api/history');
+  const box = $('#hist');
+  if (!items.length) { box.textContent = 'Nothing generated yet.'; return; }
+  box.innerHTML = items.map(m => `
+    <div class="item" data-id="${m.id}">
+      <div class="meta"><b style="color:var(--text)">${esc(m.voice || (m.mode === 'design' ? 'designed' : 'random'))}</b>
+        ${m.instruct ? `<span>${esc(m.instruct)}</span>` : ''}<span>${m.audio_sec}s audio in ${m.gen_sec}s</span>
+        <span>steps ${m.num_step}</span><span>seed ${m.seed}</span><span>${new Date(m.created * 1000).toLocaleString()}</span></div>
+      <div class="txt">${esc(m.text)}</div>
+      <audio controls preload="none" src="/api/out/${m.id}.wav"></audio>
+      <div class="acts"><button class="small" data-act="reuse">reuse settings</button>
+        <button class="small" data-act="savevoice">save as voice</button>
+        <a href="/api/out/${m.id}.wav" download><button class="small">download</button></a>
+        <button class="small danger" data-act="del">delete</button></div>
+    </div>`).join('');
+  box._items = items;
+  if (autoplay) { const a = box.querySelector(`[data-id="${autoplay}"] audio`); if (a) { a.preload = 'auto'; a.play().catch(() => {}); } }
+}
+$('#hist').onclick = async e => {
+  const el = e.target.closest('.item'); if (!el) return;
+  const m = $('#hist')._items.find(x => x.id === el.dataset.id);
+  if (e.target.dataset.act === 'del') { await api('/api/out/' + m.id, { method: 'DELETE' }); loadHist(); }
+  if (e.target.dataset.act === 'savevoice') {
+    const name = prompt('Name for this voice:', m.instruct || m.voice || 'my voice'); if (name === null) return;
+    const b = e.target; b.disabled = true; b.textContent = 'saving…';
+    try { const v = await api('/api/voices/from_output/' + m.id, { method: 'POST', body: form({ name }) });
+      st.voice = v.id; save(); await loadVoices(); setMode('clone'); b.textContent = 'saved ✓'; }
+    catch (err) { alert(err.message); b.disabled = false; b.textContent = 'save as voice'; }
+    return;
+  }
+  if (e.target.dataset.act === 'reuse') {
+    $('#text').value = m.text; count();
+    if (m.voice_id && st.voices.some(v => v.id === m.voice_id)) { st.voice = m.voice_id; loadVoices(); }
+    setMode(m.mode);
+    st.attrs = new Set((m.instruct || '').split(',').map(s => s.trim()).filter(Boolean));
+    $('#attrs').querySelectorAll('.chip').forEach(x => x.classList.toggle('on', st.attrs.has(x.dataset.v)));
+    $('#steps').value = m.num_step; $('#stepsv').textContent = m.num_step;
+    $('#guid').value = m.guidance_scale; $('#guidv').textContent = (+m.guidance_scale).toFixed(1);
+    $('#speed').value = m.speed; $('#speedv').textContent = (+m.speed).toFixed(2);
+    $('#seed').value = m.seed; $('#lang').value = m.language || '';
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+};
+
+loadOpts().catch(e => $('#err').textContent = 'options: ' + e.message);
+loadVoices().catch(() => {}); loadHist().catch(() => {});
+setMode(st.mode); count();
+</script>
+</body>
+</html>

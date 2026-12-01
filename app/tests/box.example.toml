@@ -1,0 +1,67 @@
+# Copy to box.toml and adjust for this machine. Values here fit lianli (RTX 5060 Ti, CUDA).
+# Every key is optional; the defaults are: hostname, port 8091, data dir "data".
+
+name = "lianli"
+port = 8091
+data_dir = "data"
+
+# Enabled module ids. Empty means: every module whose needs this box passes.
+modules = []
+
+# A model idle in VRAM this long is unloaded (0 = never).
+idle_unload_seconds = 600
+
+# Where ltx-studio's swap/3D workers live: the modules run them in place, they are not copied here.
+workers_dir = "/home/vermont/ltx-studio/swap"
+
+# A one-shot job (LTX video, swap, 3D) refuses to start with less free VRAM than this.
+min_free_vram_mib = 8000
+
+# Other boxes (T7): peers = [{ name = "jonsbo", url = "http://jonsbo:8090" }]
+peers = []
+
+# Top-level keys must stay above the first [table]: TOML puts anything after a header into that table.
+
+# Worker interpreters, one per runtime family (the way the turnaround app finds each venv's python).
+# fake: the protocol test runner (runtimes/fake_runner.py), plain system python, simulates every delay.
+[runtimes.fake]
+python = "/usr/bin/python3"
+runner = "app/tests/fake_runner.py"
+
+[runtimes.wangp]
+python = "/home/vermont/Wan2GP/.venv/bin/python"
+repo = "/home/vermont/Wan2GP"
+runner = "engines/wangp/workers/wangp_runner.py"
+profile = 4          # WanGP's memory profile: 4 streams a big model on a 16 GB card
+
+[runtimes.ltx]
+python = "/home/vermont/LTX-2/.venv/bin/python"
+repo = "/home/vermont/LTX-2"
+offload = "disk"       # cpu = weights in RAM, disk = streamed from NVMe (~5 GB RAM)
+quant = "fp8-cast"     # the distilled transformer's quantizer
+transformer = "bf16"   # "bf16" (42 GB file) or "nvfp4" (18.7 GB, Blackwell kernels)
+
+# An app this box borrows instead of running: the characters module drives the turnaround app's API.
+# needs.services in a manifest is checked with a 2 s GET; an unreachable service shows as "not runnable".
+# mixamo_dir (optional): this box has the Mixamo clip files itself, so /api/mixamo/* reads them here
+# instead of proxying every request through the turnaround app. Private files: read-only, never copied.
+[services.turnaround]
+url = "http://127.0.0.1:8090"
+# mixamo_dir = "/path/to/mixamo-clips"
+
+[runtimes.hunyuan3d]
+python = "/home/vermont/Hunyuan3D-2/.venv/bin/python"
+repo = "/home/vermont/Hunyuan3D-2"
+
+# The language model the modules use (music writes lyrics, image can enhance a prompt, Chat answers).
+# Same OpenAI-style server the turnaround app uses; leave [llm] out for studio/llm.py's own defaults.
+[llm]
+url = "http://192.168.86.70:8900/v1/chat/completions"
+model = "Qwen3.8 Flash Next"
+
+# The library's drafts: a creation's in-between files (the wizard's redraws, the mesh a rig replaced) are
+# hidden, and moved to data/trash/ once they have been drafts this many days (0 keeps them).
+# A kept, favourited, named-ingredient or in-scene file is never drafted and never trashed.
+[library]
+draft_days = 14
+

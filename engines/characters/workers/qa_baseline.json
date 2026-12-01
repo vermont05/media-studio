@@ -1,0 +1,114 @@
+{
+ "goku-fused-fists": {
+  "qa_ok": true,
+  "qa_fixed": [],
+  "poses": {
+   "armsup": {
+    "over2": 26754,
+    "p999": 6.523
+   },
+   "armsdown": {
+    "over2": 5331,
+    "p999": 2.984
+   },
+   "armsfwd": {
+    "over2": 22447,
+    "p999": 6.286
+   },
+   "walkarms": {
+    "over2": 7618,
+    "p999": 3.091
+   }
+  }
+ },
+ "goku-apose": {
+  "qa_ok": true,
+  "qa_fixed": [],
+  "poses": {
+   "armsup": {
+    "over2": 24701,
+    "p999": 5.997
+   },
+   "armsdown": {
+    "over2": 3073,
+    "p999": 2.436
+   },
+   "armsfwd": {
+    "over2": 21053,
+    "p999": 5.518
+   },
+   "walkarms": {
+    "over2": 7319,
+    "p999": 2.815
+   }
+  }
+ },
+ "peach-gown": {
+  "qa_ok": true,
+  "qa_fixed": [],
+  "poses": {
+   "armsup": {
+    "over2": 18482,
+    "p999": 3.942
+   },
+   "armsdown": {
+    "over2": 2319,
+    "p999": 2.145
+   },
+   "armsfwd": {
+    "over2": 32732,
+    "p999": 6.891
+   },
+   "walkarms": {
+    "over2": 17056,
+    "p999": 3.495
+   }
+  }
+ },
+ "mr-incredible": {
+  "qa_ok": true,
+  "qa_fixed": [],
+  "poses": {
+   "armsup": {
+    "over2": 26535,
+    "p999": 8.196
+   },
+   "armsdown": {
+    "over2": 6399,
+    "p999": 3.527
+   },
+   "armsfwd": {
+    "over2": 16532,
+    "p999": 6.249
+   },
+   "walkarms": {
+    "over2": 9751,
+    "p999": 3.559
+   }
+  }
+ },
+ "mewtwo-tail": {
+  "qa_ok": true,
+  "qa_fixed": [
+   "dropped 6 floating fragments (548 triangles)"
+  ],
+  "poses": {
+   "armsup": {
+    "over2": 2425,
+    "p999": 2.212
+   },
+   "armsdown": {
+    "over2": 910,
+    "p999": 1.795
+   },
+   "armsfwd": {
+    "over2": 2097,
+    "p999": 2.13
+   },
+   "walkarms": {
+    "over2": 6143,
+    "p999": 3.031
+   }
+  }
+ }
+}
