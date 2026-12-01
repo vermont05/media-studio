@@ -311,8 +311,10 @@ def main():
     if not args.no_texture:
         import o_voxel
         glb = o_voxel.postprocess.to_glb(
-            vertices=mesh.vertices, faces=mesh.faces, attr_volume=mesh.attrs,
-            coords=mesh.coords, attr_layout=pipeline.pbr_attr_layout,
+            # on the GPU, as Pixal3D's inference.py passes them: in low-VRAM mode the decoder leaves them in RAM,
+            # and CuMesh's remesh then mixes devices (em680: "cuda:0 and cpu")
+            vertices=mesh.vertices, faces=mesh.faces, attr_volume=mesh.attrs.cuda(),
+            coords=mesh.coords.cuda(), attr_layout=pipeline.pbr_attr_layout,
             grid_size=actual_hr, aabb=[[-0.5, -0.5, -0.5], [0.5, 0.5, 0.5]],
             decimation_target=args.faces, texture_size=args.texture_size,
             remesh=True, remesh_band=1, remesh_project=0, use_tqdm=True)
