@@ -5,6 +5,7 @@
 
 min_free_vram_mib = 6500
 idle_unload_seconds = 300
+exclusive_stops_runners = true   # one-shot jobs (Pixal3D, swap, LTX) get the whole card: runner GPU contexts too
 
 [process_env]                 # for every engine process on this GPU
 ROCPROFILER_REGISTER_ENABLED = "0"        # otherwise an idle runtime thread spins a CPU core

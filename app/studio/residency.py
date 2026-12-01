@@ -266,11 +266,37 @@ class Residency:
                 self._unload(model)
             except UserError:
                 pass  # a runner that won't answer must not stop the job; its VRAM is checked by the job itself
+        if self.config.get("exclusive_stops_runners"):
+            self._stop_runners()
         try:
             yield self._exclusive
         finally:
             with self._lock:
                 self._exclusive = None
+
+    def _stop_runners(self):
+        """8 GB cards (env exclusive_stops_runners): a runner keeps its GPU context (~0.6 GB on em680) even with
+        every model moved to RAM, and a one-shot job (Pixal3D's NAF step) needs that too. Stop the runner processes;
+        their models are back on disk and the next job starts a fresh runner."""
+        for runtime, runner in list(self._runners.items()):
+            proc = runner["proc"]
+            with runner["lock"]:
+                if proc.poll() is None:
+                    try:
+                        proc.stdin.write(json.dumps({"id": -1, "op": "quit"}) + "\n")
+                        proc.stdin.flush()
+                        proc.wait(timeout=15)
+                    except Exception:
+                        proc.terminate()
+                        try:
+                            proc.wait(timeout=10)
+                        except Exception:
+                            proc.kill()
+                self._runners.pop(runtime, None)
+            with self._lock:
+                for row in self._models.values():
+                    if row["runtime"] == runtime and row["state"] in ("ram", "vram"):
+                        row["state"] = "disk"
 
     def busy_with(self):
         """{"label", "since"} while a one-shot job owns the GPU, else None (intent loads are refused then)."""

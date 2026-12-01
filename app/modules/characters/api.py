@@ -708,6 +708,11 @@ def run(job, ctx):
     A run that reaches the A-pose review pauses the job for the user; the continuation pass (params.reviewed)
     starts where the pause left off: post the user's answer, follow the run, import its GLBs.
     autorig, rig_markers and export_clips are the app's rigging, run on a model this library already has."""
+    with ctx.residency.exclusive(f"characters: {job.get('action') or 'from_sheet'}"):
+        return _run(job, ctx)
+
+
+def _run(job, ctx):
     params = dict(job.get("params") or {})
     action = str(job.get("action") or "from_sheet")
     if action == "export_clips":

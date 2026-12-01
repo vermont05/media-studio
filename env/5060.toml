@@ -4,6 +4,7 @@
 
 min_free_vram_mib = 6500      # 8000 would block every video/swap/3D job on an 8 GB card
 idle_unload_seconds = 300
+exclusive_stops_runners = true   # one-shot jobs (Pixal3D, swap, LTX) get the whole card: runner GPU contexts too
 
 [runtimes.wangp]
 profile = 5                   # streams more from RAM; the 14B models need it on 8 GB
