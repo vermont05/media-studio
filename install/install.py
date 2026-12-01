@@ -122,8 +122,11 @@ class Engine:
     def venv(self, what=".venv", lock=None, python=None, extra=()):
         """engines/<name>/<what> built from a lock file, local entries (file://, -e) left to the caller."""
         dest = self.dir / what
-        if self.link_existing(what) or (dest / "bin" / "python").exists():
+        done = dest / ".media-studio-installed"   # written last: a venv cut off mid-install is rebuilt
+        if self.link_existing(what) or done.exists():
             return dest
+        if dest.exists():
+            shutil.rmtree(dest)
         lock = lock or self.dir / "lock" / f"{self.backend}.txt"
         if not lock.is_file():
             raise SystemExit(f"{self.name}: no lock file {lock.relative_to(REPO)} for {self.backend}; this engine "
@@ -140,6 +143,7 @@ class Engine:
         if late:   # source-only CUDA extensions: compiled against the torch just installed, GPU kernels included
             self.pip(dest, "setuptools", "wheel", "ninja")
             self.pip(dest, "--no-build-isolation", *late, env={"FORCE_CUDA": "1"} if self.backend == "cuda" else None)
+        done.touch()
         return dest
 
     def pip(self, venv, *args, env=None):
@@ -290,6 +294,27 @@ WantedBy=default.target
     say("services written: systemctl --user enable --now media-studio media-studio-characters")
 
 
+def cuda_toolkit(major="13"):
+    """Point CUDA_HOME/PATH at a CUDA <major>.x toolkit for every extension build. torch is built for CUDA 13; a box
+    can have Ubuntu's CUDA 12 nvcc first on PATH (jonsbo: /usr/bin/nvcc) next to NVIDIA's /usr/local/cuda-13.x."""
+    def release(nvcc):
+        out = subprocess.run([str(nvcc), "--version"], capture_output=True, text=True).stdout
+        return out.split("release ")[1].split(",")[0] if "release " in out else ""
+    if os.environ.get("CUDA_HOME"):
+        return
+    found = shutil.which("nvcc")
+    candidates = sorted(Path("/usr/local").glob(f"cuda-{major}.*"), key=lambda d: [int(x) for x in d.name[5:].split(".") if x.isdigit()],
+                        reverse=True) + ([Path(found).resolve().parent.parent] if found else [])
+    for home in candidates:
+        if (home / "bin" / "nvcc").exists() and release(home / "bin" / "nvcc").startswith(f"{major}."):
+            os.environ["CUDA_HOME"] = str(home)
+            os.environ["PATH"] = f"{home / 'bin'}:{os.environ['PATH']}"
+            say(f"CUDA toolkit: {home}")
+            return
+    say(f"note: no CUDA {major}.x toolkit (nvcc) found; compiled extensions (Pixal3D, torch-cluster) will fail. "
+        f"Install cuda-toolkit-{major}-x from NVIDIA's apt repo.")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("env", nargs="?", help="5060ti | 5060 | 7600m (default: detect the GPU)")
@@ -311,6 +336,8 @@ def main():
         raise SystemExit(f"Install these first: {' '.join(missing)} (uv: curl -LsSf https://astral.sh/uv/install.sh | sh)")
     if sys.version_info < (3, 11):
         raise SystemExit("The studio needs python3 >= 3.11 (tomllib).")
+    if backend == "cuda":
+        cuda_toolkit()
     say(f"env {env_name} ({backend}); engines: {', '.join(engines)}{' (reusing what this box has)' if a.reuse else ''}")
     for name in engines:
         say(f"--- {name}")

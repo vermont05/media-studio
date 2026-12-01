@@ -6,7 +6,17 @@
 set -euo pipefail
 : "${ENGINE:?}" "${PY:?}"
 B="$ENGINE/build"; mkdir -p "$B"; LOG="$B/build.log"; : > "$LOG"
-export CUDA_HOME="${CUDA_HOME:-$(dirname "$(dirname "$(command -v nvcc)")")}"
+# The CUDA toolkit must match torch's major version (13): a box can have Ubuntu's CUDA 12 nvcc first on PATH
+# (jonsbo: /usr/bin/nvcc) next to NVIDIA's /usr/local/cuda-13.x. Newest matching /usr/local/cuda-* wins.
+TORCH_CUDA="$("$PY" -c 'import torch; print(torch.version.cuda)')"
+if [ -z "${CUDA_HOME:-}" ]; then
+  for d in $(ls -d /usr/local/cuda-"${TORCH_CUDA%%.*}".* 2>/dev/null | sort -V -r) "$(dirname "$(dirname "$(command -v nvcc || echo /x/x/x)")")"; do
+    [ -x "$d/bin/nvcc" ] && "$d/bin/nvcc" --version | grep -q "release ${TORCH_CUDA%%.*}\." && { CUDA_HOME="$d"; break; }
+  done
+fi
+[ -n "${CUDA_HOME:-}" ] || { echo "FAILED: no CUDA ${TORCH_CUDA%%.*}.x toolkit (nvcc) for torch's CUDA $TORCH_CUDA; install cuda-toolkit-${TORCH_CUDA%%.*}-x"; exit 1; }
+export CUDA_HOME PATH="$CUDA_HOME/bin:$PATH"
+echo "   CUDA toolkit: $CUDA_HOME (torch built with $TORCH_CUDA)"
 export TORCH_CUDA_ARCH_LIST="${TORCH_CUDA_ARCH_LIST:-12.0}"   # RTX 50xx (sm_120)
 export CC="${CC:-gcc-12}" CXX="${CXX:-g++-12}"
 pipi() { uv pip install -p "$PY" --no-build-isolation --no-deps "$@" >> "$LOG" 2>&1 || { echo "FAILED: $*  (see $LOG)"; exit 1; }; }
