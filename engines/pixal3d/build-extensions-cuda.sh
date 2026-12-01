@@ -15,7 +15,7 @@ if [ -z "${CUDA_HOME:-}" ]; then
   done
 fi
 [ -n "${CUDA_HOME:-}" ] || { echo "FAILED: no CUDA ${TORCH_CUDA%%.*}.x toolkit (nvcc) for torch's CUDA $TORCH_CUDA; install cuda-toolkit-${TORCH_CUDA%%.*}-x"; exit 1; }
-export CUDA_HOME PATH="$CUDA_HOME/bin:$PATH"
+export CUDA_HOME PATH="$CUDA_HOME/bin:$PATH" CUDACXX="$CUDA_HOME/bin/nvcc"   # CMake (natten) honours CUDACXX over its own nvcc search
 echo "   CUDA toolkit: $CUDA_HOME (torch built with $TORCH_CUDA)"
 export TORCH_CUDA_ARCH_LIST="${TORCH_CUDA_ARCH_LIST:-12.0}"   # RTX 50xx (sm_120)
 export CC="${CC:-gcc-12}" CXX="${CXX:-g++-12}"
