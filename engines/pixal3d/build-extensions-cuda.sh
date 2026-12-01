@@ -23,6 +23,12 @@ export CC="${CC:-gcc-12}" CXX="${CXX:-g++-12}"
 # CUDA 13 dropped. lianli built with CMake 4.2.
 uv pip install -p "$PY" "cmake==4.2.3" ninja >> "$LOG" 2>&1 || { echo "FAILED: cmake/ninja into the venv"; exit 1; }
 export PATH="$(dirname "$PY"):$PATH" CUDAARCHS="${TORCH_CUDA_ARCH_LIST//./}"
+# Parallel compiles sized by free RAM, not cores: a CUDA template compile takes ~3 GB, and the box may be running
+# other things (jonsbo's 8.6 GB chat model was OOM-killed by 8 parallel natten compiles). Keep 4 GB spare.
+AVAIL_GB=$(awk '/MemAvailable/ {print int($2/1048576)}' /proc/meminfo)
+JOBS=$(( (AVAIL_GB - 4) / 3 )); [ "$JOBS" -lt 1 ] && JOBS=1; [ "$JOBS" -gt 8 ] && JOBS=8
+export MAX_JOBS="$JOBS" NATTEN_N_WORKERS="$JOBS" CMAKE_BUILD_PARALLEL_LEVEL="$JOBS"
+echo "   parallel compiles: $JOBS (${AVAIL_GB} GB RAM available)"
 pipi() { uv pip install -p "$PY" --no-build-isolation --no-deps "$@" >> "$LOG" 2>&1 || { echo "FAILED: $*  (see $LOG)"; exit 1; }; }
 clone() { [ -d "$B/$2" ] || git clone -q --recursive "$1" "$B/$2"; git -C "$B/$2" checkout -q "$3"; git -C "$B/$2" submodule update -q --init --recursive; }
 cpp20() { sed -i 's/-std=c++17/-std=c++20/g' "$1"; }
@@ -39,6 +45,9 @@ rm -rf "$B/natten"; mkdir -p "$B/natten"
 # The source tarball straight from PyPI (pip download would try to build it, which needs torch in isolation).
 curl -fsSL -o "$B/natten/natten-0.21.0.tar.gz" "$("$PY" -c "import json,urllib.request; print(next(u['url'] for u in json.load(urllib.request.urlopen('https://pypi.org/pypi/natten/0.21.0/json'))['urls'] if u['packagetype']=='sdist'))")"
 tar xzf "$B"/natten/natten-0.21.0.tar.gz -C "$B/natten"
-sed -i 's/set(CXX_STD "17")/set(CXX_STD "20")/' "$B/natten/natten-0.21.0/csrc/CMakeLists.txt"
+# torch 2.14 headers need C++20 (#error otherwise); natten pins 17 twice: the CXX_STD cache default (also its
+# CUDA --std) and a hard-coded -std=c++17.
+sed -i -e 's/set(CXX_STD "17"/set(CXX_STD "20"/' -e 's/-std=c++17/-std=c++20/' "$B/natten/natten-0.21.0/csrc/CMakeLists.txt"
+grep -q 'set(CXX_STD "20"' "$B/natten/natten-0.21.0/csrc/CMakeLists.txt" || { echo "FAILED: natten's C++ standard line has changed; patch it by hand"; exit 1; }
 NATTEN_CUDA_ARCH="$TORCH_CUDA_ARCH_LIST" pipi "$B/natten/natten-0.21.0"
 "$PY" -c "import nvdiffrast, cumesh, flex_gemm, o_voxel, natten; print('pixal3d extensions OK')"
