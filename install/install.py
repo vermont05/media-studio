@@ -132,7 +132,7 @@ class Engine:
             raise SystemExit(f"{self.name}: no lock file {lock.relative_to(REPO)} for {self.backend}; this engine "
                              f"hasn't been set up on a {self.backend} box yet.")
         python = python or self.source.get("upstream", {}).get("python", "3.11")
-        run(["uv", "venv", "-p", python, dest])
+        run(["uv", "venv", "--managed-python", "-p", python, dest])   # uv's own Python: has the headers extensions compile against
         pinned = dest / "requirements.lock"
         lines = [line for line in lock.read_text().splitlines()
                  if line.strip() and not line.startswith("-e") and "file://" not in line]

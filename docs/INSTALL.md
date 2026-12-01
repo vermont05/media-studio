@@ -1,7 +1,12 @@
 # Installing Media Studio
 
 `./install.sh` does everything below. This page says what it installs, from where, at which commit, so a box can
-be rebuilt by hand or debugged when a step fails. Re-running the installer is safe; finished steps are skipped.
+be rebuilt by hand or debugged when a step fails. Re-running the installer is safe; finished steps are skipped (a venv counts as finished once
+`.media-studio-installed` is written in it; one cut off mid-install is rebuilt).
+
+Package indexes besides PyPI (CUDA): `download.pytorch.org/whl/cu130` (torch) and ONNX Runtime's
+`onnxruntime-cuda-13` feed (PyPI's `onnxruntime-gpu` is built for CUDA 12). Source-only extensions that compile
+against torch (`torch-cluster`) are built after the rest of the lock, without build isolation.
 
 ## 1. The box
 
@@ -11,7 +16,7 @@ be rebuilt by hand or debugged when a step fails. Re-running the installer is sa
 | `git`, `curl`, `ffmpeg` | everything |
 | [`uv`](https://docs.astral.sh/uv/): `curl -LsSf https://astral.sh/uv/install.sh \| sh` | every engine venv |
 | 32 GB RAM | the 14B models are streamed from RAM on 8 GB cards; stop other RAM users (iGPU LLMs) during big jobs |
-| NVIDIA: driver ≥ 595, CUDA 13.1 (`nvcc`), `gcc-12` | Pixal3D's compiled extensions |
+| NVIDIA: driver ≥ 595, a CUDA 13.x toolkit in `/usr/local/cuda-13.*` (NVIDIA's apt repo, `cuda-toolkit-13-1`), `gcc-12` | Pixal3D's compiled extensions, torch-cluster. Ubuntu's own `nvidia-cuda-toolkit` is CUDA 12 and won't do; the installer picks the newest `/usr/local/cuda-13.*` even when a CUDA 12 `nvcc` is first on PATH |
 | AMD: ROCm (TheRock) for gfx1102 | see "AMD" below |
 | Google Chrome (`/usr/bin/google-chrome`, or `CHROME_PATH`) | the characters engine's rig export (headless) |
 | SSH key registered on GitHub (vermont05) | cloning this private repo |
