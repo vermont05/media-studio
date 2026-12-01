@@ -169,6 +169,8 @@ def _from_heat(V, heat, names, tree, follow, owner, rigid_hands, log, t0, dense,
         rigid_head(S, H, names, head, height)
     if joints:
         torso_flanks(S, H, names, joints, height)
+        if RULES["reach_gate"]:
+            reach_gate(S, F, H, names, joints, height, log)
     # widen the blends along the coarse surface (edges ~1 % of the height): a joint should bend over about the limb's
     # width, not a crease a few triangles wide
     ce = np.unique(np.sort(np.r_[F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]], axis=1), axis=0)
@@ -199,6 +201,8 @@ def _from_heat(V, heat, names, tree, follow, owner, rigid_hands, log, t0, dense,
     Wv = np.einsum("vk,vkb->vb", mix, Hd[near])
     if guide is not None:
         Wv = arm_cap(Wv, names, guide, log)
+        if RULES["leg_cap"]:
+            Wv = leg_cap(Wv, names, guide, log)
         if RULES["hand_cap"]:
             Wv = hand_cap(Wv, names, guide, log)
     Wv = smooth_on_model(V, faces, Wv)
@@ -349,6 +353,28 @@ def arm_cap(Wv, names, G, log=print):
     return Wv
 
 
+def leg_cap(Wv, names, G, log=print):
+    """arm_cap for the legs: where the learned rig (Make-It-Animatable, trained on Mixamo characters, gowns included)
+    calls the skin the hips' or the torso's, a thigh or shin may not take more than the learned rig gives it. Geometry
+    alone can't tell a long skirt from the legs under it (Pixal3D models no legs under a gown, so the skirt IS the legs'
+    nearest skin), and bone heat split the skirt between the two legs: it tore open between them in every stride."""
+    body = [names.index(n) for n in TORSO if n in names]   # TORSO includes the hips
+    Gb = G[:, body]
+    share = Gb.sum(1)
+    moved_total = 0.0
+    for side in ("Left", "Right"):
+        for part in ("UpLeg", "Leg"):
+            if f"{side}{part}" not in names:
+                continue
+            b = names.index(f"{side}{part}")
+            excess = np.clip(Wv[:, b] - G[:, b], 0, None) * np.clip(share, 0, 1)
+            Wv[:, b] -= excess
+            Wv[:, body] += excess[:, None] * (Gb / np.maximum(share, 1e-6)[:, None])
+            moved_total += float(excess.sum())
+    log(f"leg cap: {moved_total:.0f} vertex-weights moved from the legs to the hips/torso (learned rig's limits)")
+    return Wv
+
+
 def segment_distance(P, a, b):
     """Distance from each point of P to the segment a-b."""
     ab = b - a
@@ -360,9 +386,57 @@ def segment_distance(P, a, b):
 # Mr. Incredible; edge stretch in arms-up / arms-down / arms-forward / walk poses), none of them improved every body, and
 # each made Princess Peach worse (her stretched edges doubled). Off until a rule beats the baseline on every benchmark
 # body. See the memory note "rig benchmark".
-RULES = {"hand_cap": False, "limb_gate": False, "forearm_split": False}
+RULES = {"hand_cap": False, "limb_gate": False, "forearm_split": False, "reach_gate": False, "leg_cap": False}
+# 2026-11-30, for an elf's long dress torn between the legs (run sheet-20261130-210536). Both OFF:
+#  reach_gate (legs only): a limb bone keeps weight only where its own skin reaches along the surface without a detour.
+#    Benchmark: Mewtwo better (armsdown 824 -> 353 stretched), the others unchanged; not filmed yet. It does nothing for
+#    the elf: Pixal3D models no legs under a gown, so the skirt IS the legs' nearest skin (1,600 skin points per leg).
+#    With the arms gated too, Peach's stretch doubled.
+#  leg_cap: arm_cap for the legs, from the learned rig. Elf walk p99 stretch 6.96 -> 6.45, but Goku's walk went
+#    7,618 -> 84,975 stretched edges and Peach's 17,056 -> 24,900. Rejected.
+REACH_SKIN = 0.05    # of the height: a limb's own skin is within this of its bone
+REACH_SLACK = 1.6    # a vertex is reachable when surface travel <= REACH_SLACK x straight distance + REACH_MARGIN
+REACH_MARGIN = 0.04  # of the height
+REACH_LIMBS = {"UpLeg": "Hips", "Leg": "Hips"}   # legs only: gating the arms doubled Peach's stretch (sleeves blend into a bodice)
 GATE_TWO_WAY = False   # also take leg weight off arm-side skin (and give it to the arm)
 LIMB_REACH = 0.12   # of the height: a limb's skin is within this of its bones (baggy trousers included)
+
+
+def reach_gate(S, F, H, names, joints, height, log=print):
+    """Reachability, on the closed surface: per limb bone, the surface travel (Dijkstra over the surface's edges) from
+    that bone's own skin (within REACH_SKIN of it) to every point. Where travel is much longer than the straight-line
+    distance to the bone, the point is across a gap or a garment from that limb (a skirt over the thigh, the torso
+    against a fused arm), and the bone's weight there goes to the limb's root (hips, or that side's shoulder)."""
+    from scipy.sparse.csgraph import dijkstra
+    E = np.unique(np.sort(np.r_[F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]], axis=1), axis=0)
+    length = np.linalg.norm(S[E[:, 0]] - S[E[:, 1]], axis=1)
+    graph = coo_matrix((np.r_[length, length], (np.r_[E[:, 0], E[:, 1]], np.r_[E[:, 1], E[:, 0]])), shape=(len(S), len(S))).tocsr()
+    moved = {}
+    for b, name in enumerate(names):
+        kind = next((k for k in ("ForeArm", "UpLeg", "Leg", "Arm") if name.endswith(k)), None)
+        if kind not in REACH_LIMBS:
+            continue
+        if kind is None or name not in joints or not H[:, b].any():
+            continue
+        side = name[: -len(kind)]
+        root = REACH_LIMBS[kind] if REACH_LIMBS[kind] == "Hips" else f"{side}{REACH_LIMBS[kind]}"
+        if root not in names:
+            continue
+        straight = segment_distance(S, np.asarray(joints[name]["head"], np.float64), np.asarray(joints[name]["tail"], np.float64))
+        skin = np.where(straight <= REACH_SKIN * height)[0]
+        if not len(skin):
+            skin = np.argsort(straight)[:8]   # a limb wholly inside a garment: its nearest surface points
+        travel = dijkstra(graph, directed=False, indices=skin, min_only=True)
+        far = (H[:, b] > 0) & (travel > REACH_SLACK * straight + REACH_MARGIN * height)
+        log(f"reach gate {name}: heat on {int((H[:, b] > 0.05).sum())} points, skin {len(skin)}, "
+            f"straight p50 {np.median(straight[H[:, b] > 0.05]) / height if (H[:, b] > 0.05).any() else 0:.3f}h, "
+            f"travel p50 {np.median(travel[H[:, b] > 0.05]) / height if (H[:, b] > 0.05).any() else 0:.3f}h, gated {int(far.sum())}")
+        if far.any():
+            r = names.index(root)
+            H[far, r] += H[far, b]
+            moved[name] = float(H[far, b].sum())
+            H[far, b] = 0.0
+    log("reach gate: " + (", ".join(f"{n} {w:.0f}" for n, w in moved.items()) or "nothing") + " vertex-weights moved to the limb root")
 
 
 def limb_gate(V, Wv, names, joints, log=print):
