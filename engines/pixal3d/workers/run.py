@@ -14,6 +14,19 @@ import time
 import argparse
 
 BASE = os.path.dirname(os.path.abspath(__file__))
+# AMD (a ROCm torch): nvdiffrast and NATTEN don't build for ROCm, so engines/pixal3d/rocm/shims stands in for them
+# (pure torch), attention runs on SDPA (sparse too) with AOTriton's memory-efficient kernels. Read from the installed
+# torch's version without importing it, so the settings are in place before torch starts.
+try:
+    import importlib.metadata as _metadata
+    ROCM = "rocm" in _metadata.version("torch")
+except Exception:
+    ROCM = False
+if ROCM:
+    sys.path.insert(0, os.path.join(os.path.dirname(BASE), "rocm", "shims"))
+    os.environ.setdefault("SPARSE_ATTN_BACKEND", "sdpa")
+    os.environ.setdefault("TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL", "1")
+    os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:False")   # em680's measured setting
 os.environ.setdefault("ATTN_BACKEND", "sdpa")
 os.environ.setdefault("OPENCV_IO_ENABLE_OPENEXR", "1")
 os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
@@ -165,7 +178,10 @@ def main():
             super().__init__(model_name="ZhengPeng7/BiRefNet", **kw)  # ignore gated request
     _rembg.BiRefNet = BiRefNet
     install_lazy_loading()
-    pipeline = pixal_infer.init_pipeline(device="cuda", low_vram=low_vram)
+    # PIXAL3D_MODEL_PATH: a local copy of TencentARC/Pixal3D (em680: ~/models/pixal3d); else the Hugging Face id.
+    model_path = os.environ.get("PIXAL3D_MODEL_PATH")
+    pipeline = (pixal_infer.init_pipeline(model_path=model_path, device="cuda", low_vram=low_vram) if model_path
+                else pixal_infer.init_pipeline(device="cuda", low_vram=low_vram))
     img = Image.open(args.image)
     has_alpha = img.mode == "RGBA" and not np.all(np.array(img)[:, :, 3] == 255)
     if has_alpha:
