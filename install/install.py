@@ -87,11 +87,12 @@ class Engine:
         self.source = toml(self.dir / "source.toml") if (self.dir / "source.toml").is_file() else {}
 
     def link_existing(self, what):
-        """--reuse: point engines/<name>/<what> at this box's existing copy. True when linked (or already there)."""
+        """--reuse: point engines/<name>/<what> at this box's existing copy. True only for a reused (linked) copy:
+        one the installer made itself is not reused, so its build steps still run (each has its own done-check)."""
         target = self.dir / what
-        if target.exists() or target.is_symlink():
+        if target.is_symlink():
             return True
-        if not self.reuse:
+        if target.exists() or not self.reuse:
             return False
         for candidate in REUSE.get(self.name, {}).get(what, []):
             found = HOME / candidate
@@ -109,6 +110,8 @@ class Engine:
                 head = subprocess.run(["git", "-C", dest, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
                 if not head.startswith(str(spec["commit"])[:7]):
                     say(f"note: {self.name}/{what} is at {head[:9]}, the pin is {str(spec['commit'])[:9]} (kept as it is)")
+            return dest
+        if (dest / ".git").exists():   # cloned, pinned and patched by an earlier run
             return dest
         run(["git", "clone", "--filter=blob:none", spec["repo"], dest])
         run(["git", "-C", dest, "checkout", "-q", spec["commit"]])
@@ -197,8 +200,10 @@ def setup_characters(e):
         dest = e.checkout(what, spec)
         if what == "mesh2motion" and not (dest / "dist").is_dir():
             node_bin = node(e)
-            if not e.link_existing(what):
-                run(["git", "-C", dest, "apply", e.dir / "patches" / "mesh2motion-0001-local.patch"])
+            patch = e.dir / "patches" / "mesh2motion-0001-local.patch"
+            applied = subprocess.run(["git", "-C", dest, "apply", "--reverse", "--check", patch], capture_output=True).returncode == 0
+            if not e.link_existing(what) and not applied:
+                run(["git", "-C", dest, "apply", patch])
             run([node_bin / "npm", "ci"], cwd=dest, env={"PATH": f"{node_bin}:{os.environ['PATH']}"})
             run([node_bin / "npm", "run", "build"], cwd=dest, env={"PATH": f"{node_bin}:{os.environ['PATH']}"})
     e.venv(".venv-mia", lock=e.dir / "lock" / f"mia-{e.backend}.txt", python=deps["make_it_animatable"].get("python", "3.11"))
@@ -208,7 +213,7 @@ def setup_characters(e):
         run([node_bin / "npm", "ci"], cwd=e.dir / "rig-runner", env={"PATH": f"{node_bin}:{os.environ['PATH']}"})
     for what, how in (("mano", "register at https://mano.is.tue.mpg.de (non-commercial) and unpack the models here"),
                       ("mixamo", "copy the private clip library here")):
-        if not e.link_existing(what):
+        if not e.link_existing(what) and not (e.dir / what).exists():
             say(f"characters: engines/characters/{what} is missing: {how}. Hands / Mixamo clips stay off until then.")
 
 
