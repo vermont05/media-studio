@@ -20,7 +20,8 @@ Studio.register('music', {
     status = Shell.el('span', { class: 'mono-sm muted' });
     resultsBox = Shell.el('div', { class: 'view' });
     jobBox = Shell.el('div', { class: 'card', hidden: true });   // the running job's step list
-    detachIntent = Studio.watchIntent(ideaIn, 'music');
+    // No load on focus or typing: a song starts with the lyrics writer (the chat model), so ACE-Step loads only when
+    // Write is pressed, as the job's own Load step. Preloading it here only held the GPU and showed a long loading panel.
     detachMention = Shell.mentionInput(ideaIn);
 
     runBtn.addEventListener('click', async () => {
