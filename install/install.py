@@ -27,7 +27,8 @@ TORCH_INDEX = {"cuda": ["https://download.pytorch.org/whl/cu130",
                         "https://aiinfra.pkgs.visualstudio.com/PublicPackages/_packaging/onnxruntime-cuda-13/pypi/simple/"],
                # em680's torch 2.15.0+rocm7.14 came from AMD's TheRock builds; a fresh AMD box may need a newer pair
                # (torch + the GGUF HIP wheel rebuilt for it, engines/wangp/kernels-hip/BUILD.md). Untested.
-               "rocm": ["https://stable.repo.amd.com/rocm/whl-next/"]}
+               "rocm": ["https://stable.repo.amd.com/rocm/whl-next/",
+                        "https://download.pytorch.org/whl/cpu"]}   # the CPU torch of the learned rig (lock/mia-rocm.txt)
 
 
 def index_args(backend):

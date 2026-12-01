@@ -40,4 +40,4 @@ min_free_vram_mib = 6500
 
 [install]
 backend = "rocm"
-engines = ["wangp", "hunyuan3d", "pixal3d"]   # characters: no ROCm rig venvs yet (Make-It-Animatable, Blender)
+engines = ["wangp", "hunyuan3d", "pixal3d", "characters"]   # the learned rig runs on the CPU here (lock/mia-rocm.txt)
