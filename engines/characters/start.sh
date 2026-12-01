@@ -21,6 +21,7 @@ PY
 export TURNAROUND_WAN_DIR="$EN/wangp/upstream"          TURNAROUND_PAINT_PYTHON="$EN/wangp/.venv/bin/python"
 export TURNAROUND_HY3DGEN_DIR="$EN/hunyuan3d/upstream"  TURNAROUND_SHAPE_PYTHON="$EN/hunyuan3d/.venv/bin/python"
 export TURNAROUND_PIXAL3D_DIR="$EN/pixal3d/workers"      TURNAROUND_NATIVE_PYTHON="$EN/pixal3d/.venv/bin/python"
+export TURNAROUND_PIXAL3D_PYTHON="$EN/pixal3d/.venv/bin/python"   # the name app/server.py reads (NATIVE_PYTHON is the workers')
 export TURNAROUND_LTX_DIR="$EN/ltx/upstream"
 export TURNAROUND_MEDIA_WORKERS="$EN/wangp/workers"
 export TURNAROUND_MIA_DIR="$E/make-it-animatable"       TURNAROUND_RIG_PYTHON="$E/.venv-mia/bin/python"
