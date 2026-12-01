@@ -19,6 +19,8 @@ REASON_KEYS = ("reasoning", "reasoning_content", "thinking", "reasoning_details"
 THINK_BLOCK = re.compile(r"<think>.*?</think>", re.S)
 
 _settings = None  # set by configure(): {"url":..., "model":...}
+MODEL_ID = "chat-llm"   # the chat model's row in the residency table (modules/chat/module.json)
+before_call = None      # set by the server where the studio manages the chat model's VRAM: loads it first
 
 
 def configure(config):
@@ -53,6 +55,8 @@ def _content_of(message):
 
 
 def chat_stream(messages, system=None):
+    if before_call:
+        before_call()
     """Each piece of the answer, in order, as it arrives. messages is [{"role","content"}, ...]."""
     body = ([{"role": "system", "content": system}] if system else []) + list(messages)
     with urllib.request.urlopen(request(body, stream=True), timeout=TIMEOUT) as response:
@@ -77,6 +81,8 @@ def chat_stream(messages, system=None):
 def complete_json(system, user):
     """One non-streamed call whose answer must be a JSON object: strict first, then the first {...} block."""
     messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
+    if before_call:
+        before_call()
     with urllib.request.urlopen(request(messages), timeout=TIMEOUT) as response:
         data = json.load(response)
     choices = data.get("choices") or []

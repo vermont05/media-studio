@@ -58,8 +58,11 @@ class Residency:
             row = self._models.get(model_id)
             if row is None:
                 entry = self._model_info(model_id)
+                vram_gb = entry.get("vram_gb") or 0
+                if entry.get("runtime") == "llm":   # the chat model's size is the box's, from studio.toml [llm]
+                    vram_gb = (self.config.get("llm") or {}).get("vram_gb") or vram_gb
                 row = {"state": "disk", "runtime": str(entry.get("runtime") or ""),
-                       "vram_gb": float(entry.get("vram_gb") or 0),
+                       "vram_gb": float(vram_gb),
                        "ram_gb": float(entry.get("ram_gb") or 0),
                        "last_used": None, "vram_mib": None}
                 self._models[model_id] = row
@@ -89,6 +92,7 @@ class Residency:
                 env["WANGP_ROOT"] = str(spec["repo"])
             if spec.get("profile"):
                 env["WANGP_PROFILE"] = str(spec["profile"])
+            env.update({str(k): str(v) for k, v in (spec.get("env") or {}).items()})   # e.g. the llm runner's server
             proc = subprocess.Popen([spec["python"], spec["runner"]], stdin=subprocess.PIPE,
                                     stdout=subprocess.PIPE, text=True, bufsize=1, env=env)
             runner = {"proc": proc, "lock": threading.Lock(), "next_id": 0}
@@ -253,6 +257,7 @@ class Residency:
     def exclusive(self, label):
         """The GPU belongs to one one-shot process (LTX, a swap worker): free every resident model first,
         say so on /api/models, and refuse intent loads until the command is done."""
+        self._drop_intent(None)
         with self._lock:
             residents = [model for model, row in self._models.items() if row["state"] == "vram"]
             self._exclusive = {"label": str(label), "since": time.time()}
@@ -301,6 +306,8 @@ class Residency:
         row = self._state(model)
         if reason == "intent" and self.busy_with() is not None:
             return  # a one-shot job owns the GPU: the recorded intent is all an intent can do
+        if reason == "job":
+            self._drop_intent(model)
         while True:
             with self._lock:
                 state = row["state"]
@@ -330,9 +337,26 @@ class Residency:
 
     # ---- intent ----
 
+    def _drop_intent(self, model):
+        """A job is newer than any intent: a recorded intent for another model is forgotten, so the queue
+        emptying doesn't hand the GPU back to it (opening Chat, then generating an image, must not reload chat)."""
+        with self._lock:
+            if self._intent is not None and self._intent.get("model") != model:
+                self._intent = None
+
+    def managed(self, model_id):
+        """True when this box can load/unload the model (its runtime is configured); the chat model is only
+        managed where studio.toml [llm] has vram_gb."""
+        try:
+            return self._state(model_id)["runtime"] in (self.config.get("runtimes") or {})
+        except UserError:
+            return False
+
     def intent(self, module_id, model_id):
         """Record intent for a model; start a background load only when the GPU is free and the box can fit it."""
         from . import jobs  # local: jobs wires ctx.residency, a top-level import would be circular
+        if not self.managed(model_id):
+            return "unmanaged"
         row = self._state(model_id)
         now = time.time()
         with self._lock:

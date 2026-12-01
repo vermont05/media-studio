@@ -322,6 +322,11 @@ class Handler(BaseHTTPRequestHandler):
             total += len(content)
         if total > CHAT_MAX_CHARS:
             raise UserError(f"Keep the conversation under {CHAT_MAX_CHARS} characters.")
+        if llm.before_call and jobs.busy():   # one GPU: the chat model would push out the running job's model
+            running = (residency_mod.get().busy_with() or {}).get("label") or "a job"
+            raise UserError(f"The GPU is busy with {running}; chat answers once the queue is empty.")
+        if llm.before_call:
+            residency_mod.get().ensure(llm.MODEL_ID, reason="job")   # unloads the studio model, loads the chat model
         self.open_stream()
         try:
             for delta in llm.chat_stream(messages, system):
@@ -861,6 +866,8 @@ def prepare(cfg):
     db.init(cfg["db_path"])
     llm.configure(cfg)
     residency_mod.init(cfg, db)
+    if residency_mod.get().managed(llm.MODEL_ID):   # [llm] vram_gb: the chat model shares the GPU under residency
+        llm.before_call = lambda: residency_mod.get().ensure(llm.MODEL_ID, reason="job")
     jobs.recover()
     jobs.start(cfg)
     thumbs_mod.start(cfg)   # meshes registered before thumbnails existed get rendered, in the background

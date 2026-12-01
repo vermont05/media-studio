@@ -10,6 +10,7 @@ runtimes don't have to be listed: each engine that is installed becomes runtimes
 Relative paths are resolved against the repo root, so the server can be started from anywhere.
 """
 import socket
+import sys
 import tomllib
 from pathlib import Path
 
@@ -94,6 +95,12 @@ def load(path=None):
         value = dict(value) if isinstance(value, dict) else {"python": value}
         value = {key: _resolved(item) if key in ("python", "repo", "runner", "workers") else item for key, item in value.items()}
         runtimes[name] = {**runtimes.get(name, {}), **value}
+    llm = config.get("llm") or {}
+    if llm.get("vram_gb") and "llm" not in runtimes:   # [llm] vram_gb = the studio loads/unloads the chat model itself
+        url = str(llm.get("url") or "")
+        base = url.split("/v1/")[0] if "/v1/" in url else url.rstrip("/")
+        runtimes["llm"] = {"python": sys.executable, "runner": str(APP / "runtimes" / "llm_runner.py"),
+                           "env": {"LLM_BASE": base, "LLM_MODEL": str(llm.get("model") or "")}}
     if config.get("workers_dir"):   # one folder standing in for every engine's workers/ (the e2e tests' fake workers)
         workers = _resolved(config["workers_dir"])
         for name in ENGINES:

@@ -17,6 +17,10 @@ function load() {
 Studio.register('chat', {
   mount(el, api) {
     load();
+    // Chat is the one tab that loads on open: choosing Chat means talking now, so the chat model takes the GPU
+    // right away (the studio model is unloaded first; a box that doesn't manage its chat model ignores this).
+    // Agents do the same with POST /api/intent {"module": "chat"}; any studio job takes the GPU back.
+    Shell.sendIntent('chat', 'chat-llm');
     list = Shell.el('div', { class: 'view' });
     input = Shell.el('textarea', { rows: 3, placeholder: 'Ask something. Enter sends, Shift+Enter starts a new line.' });
     sendBtn = Shell.el('button', { class: 'primary', type: 'button', text: 'Send' });

@@ -205,3 +205,17 @@ while :; do S=$(curl -s $B/api/jobs/$J); st=$(jq -r .job.status <<<"$S")
   case $st in done|failed|cancelled) break;; esac; sleep 2; done
 for id in $(jq -r '.job.outputs[]' <<<"$S"); do curl -s -o "$id.mp4" $B/files/$id; done
 ```
+
+## The chat model shares the GPU (lianli)
+
+Where `studio.toml` `[llm]` has `vram_gb`, the studio loads and unloads the chat model itself, through the model
+server's `/v1/load` and `/v1/unload` (lianli: the always-on proxy on :8900, Basalt, Inkling 2 Mini). One GPU owner:
+
+| to | call | what happens |
+|---|---|---|
+| switch to chat | `POST /api/intent {"module": "chat"}` (the Chat tab sends this when it opens) | the studio model is unloaded, the chat model loads now (~10 s from RAM) |
+| chat | `POST /api/chat` | answered by the chat model, loading it first if needed; while a job runs it answers 4xx "the GPU is busy" |
+| switch back | any job (`POST /api/jobs`), or `POST /api/models/chat-llm/unload` | the chat model is unloaded before the job's model loads |
+
+A job also forgets an earlier switch-to-chat, so the GPU isn't handed back to chat when the queue empties.
+Prompt enhancing and song lyrics use the same chat model (loaded before the job's own model, then swapped out).
