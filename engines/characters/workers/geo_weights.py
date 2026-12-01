@@ -138,6 +138,7 @@ def compute(V, shape, names, joints, pitch=0.010, tau=0.018, log=print, reach=No
             Wv = limb_gate(V, Wv, names, joints, log)   # last, so no smoothing blurs an arm back onto a leg
     if RULES["forearm_split"]:
         Wv = forearm_split(Wv, names, log)
+    Wv = finite_weights(V, Wv, log)
     bones, weights = top_four(Wv)
     q = np.rint(weights * 255).astype(np.int32)
     q[:, 0] += 255 - q.sum(1)
@@ -191,7 +192,10 @@ def _from_heat(V, heat, names, tree, follow, owner, rigid_hands, log, t0, dense,
     # each model vertex: a distance-weighted mix of its 12 nearest dense points, so the weights are one continuous field
     # in space and the model's overlapping layers (native Pixal3D: ~27,000 pieces) move together instead of through each other
     dist, near = cKDTree(D_).query(V, k=12)
-    mix = np.exp(-(dist / max(float(np.median(dist[:, -1])), 1e-6)) ** 2).astype(np.float32); mix /= mix.sum(1, keepdims=True)
+    # exp(-(d/s)^2) relative to each vertex's nearest point (dist is sorted): the same weights once normalised, but a
+    # part far from the closed surface (hair, a loose back piece) no longer underflows to 0/0 = NaN weights
+    z = (dist / max(float(np.median(dist[:, -1])), 1e-6)) ** 2
+    mix = np.exp(-(z - z[:, :1])).astype(np.float32); mix /= mix.sum(1, keepdims=True)
     Wv = np.einsum("vk,vkb->vb", mix, Hd[near])
     if guide is not None:
         Wv = arm_cap(Wv, names, guide, log)
@@ -203,12 +207,25 @@ def _from_heat(V, heat, names, tree, follow, owner, rigid_hands, log, t0, dense,
             Wv = limb_gate(V, Wv, names, joints, log)   # last, so no smoothing blurs an arm back onto a leg
     if RULES["forearm_split"]:
         Wv = forearm_split(Wv, names, log)
+    Wv = finite_weights(V, Wv, log)
     bones, weights = top_four(Wv)
     q = np.rint(weights * 255).astype(np.int32)
     q[:, 0] += 255 - q.sum(1)
     log(f"weights: bone heat on {len(S)} surface vertices, carried over {m} dense ones (+ far-part and hand rules), {time.time() - t0:.1f}s")
     return bones.astype(np.uint8), np.clip(q, 0, 255).astype(np.uint8)
 
+
+
+def finite_weights(V, Wv, log):
+    """Never ship NaN: a NaN weight becomes a garbage byte in the GLB and its vertex flies off in every clip. A vertex
+    without valid weights takes its nearest valid vertex's (the model_qa rig check 'weights valid' guards the file)."""
+    bad = ~np.isfinite(Wv).all(1)
+    if bad.any():
+        good = np.where(~bad)[0]
+        Wv = Wv.copy()
+        Wv[bad] = Wv[good[cKDTree(V[good]).query(V[bad])[1]]]
+        log(f"weights: {int(bad.sum())} vertices had no valid weights; they follow their nearest neighbour")
+    return Wv
 
 def rigid_head(S, H, names, head, height):
     """The head moves as one piece, as in a Mixamo rig: above the chin (the Head bone's root) the weight bone heat gives
